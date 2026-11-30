@@ -1,9 +1,9 @@
 # bitsim
 
 _bitsim_ is a C++20 library to model, simulate, estimate and control robots: from the maths of frames,
-rotations and kinematics, through trajectories, motion planning, sensors and actuators, to a robot that
-drives in a <a href="https://projectchrono.org/">Project Chrono</a> world, or on the floor with real motors
-and a real camera. The source is on <a href="https://github.com/pockerman/bitsim">GitHub</a>.
+rotations and kinematics, through trajectories, mapping and motion planning, sensors and actuators, to a
+robot that drives in a <a href="https://projectchrono.org/">Project Chrono</a> world, or on the floor with
+real motors and a real camera. The source is on <a href="https://github.com/pockerman/bitsim">GitHub</a>.
 
 Reinforcement learning is in \ref bitrl_main "bitrl", which builds on bitsim and is documented here too.
 
@@ -14,6 +14,8 @@ Reinforcement learning is in \ref bitrl_main "bitrl", which builds on bitsim and
 | Hardware in the loop: the simulated robot follows the line with the frames of a real camera on a Raspberry Pi, streamed over HTTP. \ref bitsim_example_pi_camera_line_following "Example" | A quadrotor flown from the laptop's keyboard with RC stick commands, through an angle mode flight controller. \ref bitsim_example_quadrotor_rc_simulation "Example" |
 | ![An arm following a straight line with inverse kinematics](inverse_kinematics_line.gif) | ![A rapidly exploring random tree planning a path](rrt_planning.gif) |
 | A three joint arm in Chrono moves its tip along a straight line, with the joint angles from inverse kinematics at every step. \ref bitsim_example_inverse_kinematics "Example" | A rapidly exploring random tree plans across a warehouse; its path is shortened and compared with A* on an occupancy grid. \ref bitsim_example_rrt "Example" |
+| ![Theta* planning a path at any angle on an occupancy grid](grid_planning_theta_star.gif) | ![EKF-SLAM mapping posts while dead reckoning drifts](ekf_slam_map.png) |
+| Grid planners side by side on one warehouse: breadth-first search, Dijkstra, A* and, here, Theta*, whose path leaves the grid and cuts across at any angle. \ref bitsim_example_grid_planning "Example" | EKF-SLAM maps the posts of a warehouse from range and bearing sightings while working out where the robot is: dead reckoning (red) drifts through the wall, SLAM (blue) stays on the true path (green). \ref bitsim_example_ekf_slam "Example" |
 
 | ![A fixed wing aircraft taking off and landing under its autopilot](fixed_wing_flight_takeoff_landing.gif) |
 |:--:|
@@ -26,16 +28,17 @@ Reinforcement learning is in \ref bitrl_main "bitrl", which builds on bitsim and
 | Geometry and maths | points, lines, frames, rotation matrices and Euler angles, probability distributions, a quadratic programming solver |
 | Kinematics | planar and spatial arms with Denavit-Hartenberg parameters, forward and inverse kinematics, the kinematics of a differential drive |
 | Trajectories | point to point motion with time scaling, waypoint trajectories |
-| Motion planning | A* on an occupancy grid, rapidly exploring random trees |
+| Motion planning | on occupancy grids breadth-first search, Dijkstra, A* and any-angle Theta*; rapidly exploring random trees; a world of box obstacles that both kinds of planner share. See \ref bitsim_maps_guide |
+| Mapping | occupancy grids built from range scans, each cell the probability that it is occupied; landmark maps built with EKF-SLAM, with landmark ids or by data association on the Mahalanobis distance. See \ref bitsim_maps_guide |
 | Dynamics | differential drive and bicycle models, a cart-pole, a quadrotor, a fixed wing aircraft |
 | Sensors | ultrasonic, infrared and IMU sensors, a downward camera, a camera stream; simulated, or real over MQTT. See \ref bitsim_sensors_guide |
 | Actuators | DC gear motors with encoders, brushless DC motors; simulated, or real on a board. See \ref bitsim_actuators_guide |
 | Robots | a differential drive robot in Chrono, built from a robot file, and the vehicle models. See \ref bitsim_robots_guide |
-| Estimation | Kalman and extended Kalman filters, wheel odometry, sensor fusion |
+| Estimation | Kalman and extended Kalman filters, wheel odometry, sensor fusion, EKF-SLAM |
 | Control | PID controllers, LQR (discrete and continuous Riccati equations), model predictive control with bounds on the inputs and the states, line following, a quadrotor flight controller, a fixed wing autopilot. LQR and MPC examples: \ref bitsim_example_cart_pole_lqr_mpc "a cart-pole", \ref bitsim_example_quadrotor_lqr "a quadrotor", \ref bitsim_example_diff_drive_mpc "a differential drive robot", \ref bitsim_example_fixed_wing_lqr_mpc "a fixed wing aircraft" |
 | Simulation | rigid bodies and robots in Project Chrono, drawn with Irrlicht |
 | Hardware in the loop | Arduino boards over USB and Wi-Fi, MQTT sensors and motors, a Raspberry Pi camera |
-| Parallel computing | a thread pool, parallel loops, seeds per task, a queue between threads; distributed simulation over MQTT, in lockstep or keeping pace with real robots. See \ref bitsim_parallel_guide |
+| Parallel computing | a thread pool, parallel loops, seeds per task, a queue between threads; distributed simulation over MQTT, in lockstep or keeping pace with real robots; co-simulation of coupled subsystems. See \ref bitsim_parallel_guide |
 
 ## Where to start
 
@@ -44,6 +47,8 @@ Reinforcement learning is in \ref bitrl_main "bitrl", which builds on bitsim and
   real hardware, and each has a page that explains it. The first is \ref bitsim_example_basic_types.
 - \ref bitsim_sensors_guide, \ref bitsim_actuators_guide and \ref bitsim_robots_guide describe the parts a
   robot is made of.
+- \ref bitsim_maps_guide describes how a robot's world is held: as shapes, as grids, as landmarks, and
+  how the grids and the landmarks are built.
 - \ref bitsim_parallel_guide runs work on all the cores, and splits a simulation over processes and
   machines.
 - \ref build_documentation builds this site on your machine.
