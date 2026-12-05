@@ -38,6 +38,8 @@ Reinforcement learning is in \ref bitrl_main "bitrl", which builds on bitsim and
 | Control | PID controllers, LQR (discrete and continuous Riccati equations), model predictive control with bounds on the inputs and the states, line following, a quadrotor flight controller, a fixed wing autopilot. LQR and MPC examples: \ref bitsim_example_cart_pole_lqr_mpc "a cart-pole", \ref bitsim_example_quadrotor_lqr "a quadrotor", \ref bitsim_example_diff_drive_mpc "a differential drive robot", \ref bitsim_example_fixed_wing_lqr_mpc "a fixed wing aircraft" |
 | Simulation | rigid bodies and robots in Project Chrono, drawn with Irrlicht |
 | Hardware in the loop | Arduino boards over USB and Wi-Fi, MQTT sensors and motors, a Raspberry Pi camera |
+| Robot applications | one application, run by the same runner, drives the robot in the simulation and on a board with real motors and a real camera. See \ref bitsim_example_sim_to_board_line_following |
+| ROS 2 | <a href="https://github.com/pockerman/bitsim_ros2">bitsim_ros2</a> runs a bitsim robot as a ROS 2 simulator: `cmd_vel` in; odometry, TF, sensors and `/clock` out. See \ref bitsim_ros2_guide |
 | Parallel computing | a thread pool, parallel loops, seeds per task, a queue between threads; distributed simulation over MQTT, in lockstep or keeping pace with real robots; co-simulation of coupled subsystems. See \ref bitsim_parallel_guide |
 
 ## Where to start
@@ -51,6 +53,7 @@ Reinforcement learning is in \ref bitrl_main "bitrl", which builds on bitsim and
   how the grids and the landmarks are built.
 - \ref bitsim_parallel_guide runs work on all the cores, and splits a simulation over processes and
   machines.
+- \ref bitsim_ros2_guide drives a bitsim robot from ROS 2: teleop, rviz, and navigation stacks.
 - \ref build_documentation builds this site on your machine.
 
 ## bitrl
