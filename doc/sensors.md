@@ -13,6 +13,7 @@ modelled and what that model leaves out, and the messages the real ones send.
 | Sensor | Measures | Values | Simulated by | Real, over | Robot file |
 | ------ | -------- | ------ | ------------ | ---------- | ---------- |
 | \ref bitsim::sensors::UltrasonicSensor "UltrasonicSensor" | distance to the nearest obstacle along its beam | 1, [m] | \ref bitsim::sensors::backends::CHRONO_UltrasonicBackend "CHRONO_UltrasonicBackend" | \ref bitsim::sensors::backends::MQTT_UltrasonicBackend "MQTT_UltrasonicBackend" | `front-sonar`, `rear-sonar` |
+| \ref bitsim::sensors::LidarSensor "LidarSensor" | distances all around, in the plane of the robot | one per beam, [m] | \ref bitsim::sensors::backends::CHRONO_LidarBackend "CHRONO_LidarBackend" | | `lidar` |
 | \ref bitsim::sensors::InfraredSensor "InfraredSensor" | reflectance of the floor under each element | one per element, in [0, 1] | \ref bitsim::sensors::backends::CHRONO_InfraredBackend "CHRONO_InfraredBackend" | \ref bitsim::sensors::backends::MQTT_InfraredBackend "MQTT_InfraredBackend" | `line-sensor` |
 | \ref bitsim::sensors::IMUSensor "IMUSensor" | specific force and angular velocity | 6, [m/s²] and [rad/s] | \ref bitsim::sensors::backends::CHRONO_IMUBackend "CHRONO_IMUBackend" | \ref bitsim::sensors::backends::MQTT_IMUBackend "MQTT_IMUBackend" | `imu` |
 | \ref bitsim::sensors::DownwardCamera "DownwardCamera" | an image of the floor ahead | an image | itself, from a \ref bitsim::sensors::FloorImage "FloorImage" | | `front-camera` |
@@ -28,7 +29,7 @@ What each needs when bitsim is built; \ref bitsim_install says how to build it:
 
 | Backend | Needs |
 | ------- | ----- |
-| the simulated ultrasonic, infrared and IMU backends | `ENABLE_CHRONO` |
+| the simulated ultrasonic, lidar, infrared and IMU backends | `ENABLE_CHRONO` |
 | the MQTT backends | `ENABLE_MQTT` |
 | \ref bitsim::sensors::DownwardCamera "DownwardCamera", \ref bitsim::sensors::FloorImage "FloorImage" | `ENABLE_OPENCV` |
 | \ref bitsim::sensors::backends::MJPEG_HTTPCameraBackend "MJPEG_HTTPCameraBackend" | `ENABLE_OPENCV`, and an OpenCV built with FFmpeg |
@@ -45,6 +46,7 @@ The examples that use them:
 | \ref bitsim_example_real_dc_motors | real motors on a board, whose encoders report over MQTT |
 | \ref bitsim_example_pi_camera_line_following | the camera stream from a Raspberry Pi, and the robot's DownwardCamera |
 | \ref bitsim_example_line_following_infrared_sonar | the infrared elements and the ultrasonic sensor |
+| \ref bitsim_example_chrono_lidar_mapping | a lidar, whose scans build an occupancy grid map |
 | \ref bitsim_example_imu_heading | the IMU, with the sensors of the line following example |
 | \ref bitsim_example_wheel_odometry | the wheel encoders for odometry, with the sensors of the IMU example |
 | \ref bitsim_example_ekf_sensor_fusion | all of them, the camera, the infrared elements, both ultrasonic sensors, the IMU and the encoders, fused with an extended Kalman filter |
@@ -98,6 +100,7 @@ each one to the chassis, draws it in the Irrlicht window, enables it, and hands 
 | `rear-sonar` | `ultrasonic-range` | \ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot::get_rear_sonar "get_rear_sonar" |
 | `line-sensor` | `infrared-array` | \ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot::get_line_sensor "get_line_sensor" |
 | `imu` | `imu` | \ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot::get_imu "get_imu" |
+| `lidar` | `lidar` | \ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot::get_lidar "get_lidar" |
 | `front-camera` | `downward-camera` | \ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot::get_camera "get_camera" |
 
 A section is skipped if it is missing or has `"enable": false`. Each has a `backend`, a `name`,
@@ -164,6 +167,62 @@ What the model leaves out:
 
 `unit` is m, cm or mm, and m if it is missing; the backend reads metres either way. `timestamp`,
 in UTC, is optional. Until the first message it reads `max_distance`. See \ref bitsim_sensors_mqtt.
+
+## Lidar
+
+A 2D lidar, such as an RPLidar A1 or C1, spins a laser range finder and measures the distance to the
+nearest surface in many directions, all in one plane: one *scan* per turn.
+
+**Values:** one per beam, the range [m]. A beam that strikes something reads its distance, between
+`min_range` and `max_range`; a beam that strikes nothing reads `max_range`; a beam with no valid
+return, because the return was lost or what it struck was closer than `min_range`, reads 0.
+`is_valid()` of its backend tells them apart; a map should leave out the beams that read 0.
+
+### The simulated lidar
+
+\ref bitsim::sensors::backends::CHRONO_LidarBackend "CHRONO_LidarBackend" casts one ray per beam
+into the Chrono world, from `frame_pos` on its body, in the body's x-y plane. The `n_beams` beams
+spread evenly over `field_of_view` about `yaw`; beam \f$i\f$ points
+
+\f[
+\theta_i = \theta_{\min} + i\,\Delta\theta, \qquad
+\Delta\theta = \begin{cases} \phi / n & \text{for a full circle} \\ \phi / (n - 1) & \text{otherwise} \end{cases}
+\f]
+
+from the body's x axis, counter-clockwise, where \f$\phi\f$ is the field of view and
+\f$\theta_{\min}\f$ is `yaw` minus half of it. A full circle starts straight behind, at
+\f$-\pi\f$, and does not repeat its first beam. The sensor's `bearings()` lists the angles, and is
+what \ref bitsim::planning::ProbabilityGrid::integrate_scan "ProbabilityGrid::integrate_scan" takes.
+
+| Setting | Robot file | Meaning |
+| ------- | ---------- | ------- |
+| position | `frame_pos` (or `mounted_position`) | where it is on the body [m] |
+| beams | `n_beams`, `field_of_view`, `yaw` | how many, across how wide [deg], centred where [deg]; 360 over 360 by default |
+| range | `min_range`, `max_range` | what it can measure [m]; 0.15 and 12 by default |
+| rate | `update_rate` | scans per second; 10 by default |
+| noise | `range_noise` | the standard deviation of normal noise added to each range [m] |
+| lost returns | `dropout` | the probability that a beam's return is lost and it reads 0 |
+| seed | `seed` | the seed of the noise, so that a run repeats |
+
+`robots/bitsim_diff_drive_robot_lidar.json` is the robot with a lidar on top of the chassis,
+0.2 m ahead of the axle and above the wheels, with 1 cm of noise.
+
+What the model leaves out:
+
+- **Only bodies with collision enabled** reflect the rays. The body the lidar is on never does, so it
+  may sit inside the chassis outline, but other bodies of the robot do: mount it above the wheels.
+  Chrono takes bodies into its collision system at the first step, so before it every beam reads
+  0, and a body added later is invisible until `system.GetCollisionSystem()->BindItem(body)`.
+- **The scan is instant and flat.** A real lidar turns while it scans, so a fast-turning robot sees a
+  skewed scan, and its beam is a cone a few centimetres wide at range. Here all the beams are cast
+  at one moment, as thin lines in one plane: anything above or below that plane is unseen.
+- **Every surface returns the beam.** Glass, mirrors and black surfaces fool a real lidar; here
+  they do not exist. `dropout` loses returns at random instead.
+- **Accuracy.** Chrono's ray casting is exact on a face it meets square on, and within about a
+  centimetre on a slanted one.
+
+There is no backend for a real lidar yet; a real one would come over MQTT, like the other sensors,
+or from its ROS driver.
 
 ## Infrared reflectance elements
 
