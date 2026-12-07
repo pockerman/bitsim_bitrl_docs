@@ -1,9 +1,9 @@
 name: Build and Deploy Docs
 
-# The site is rebuilt on every push to main. Every night, and when started by
-# hand, the workflow first moves the bitsim and bitrl submodules to the latest
-# commit of their default branch, commits that to main, and rebuilds the site
-# if anything changed.
+# The site is built from the latest commit of bitsim's and bitrl's default
+# branches. On every push to main it is rebuilt with them. Every night, and when
+# started by hand, the workflow also commits them to main as the submodules, and
+# a nightly run rebuilds the site only if they changed.
 on:
   push:
     branches:
@@ -36,11 +36,13 @@ jobs:
       - name: Update bitsim and bitrl
         id: update
         run: |
+          git submodule update --remote libs/bitsim libs/bitrl
           if [ "${{ github.event_name }}" = "push" ]; then
+            # Build with what bitsim and bitrl are now; the next nightly run records it
+            git submodule status
             echo "deploy=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git submodule update --remote libs/bitsim libs/bitrl
           if git diff --quiet; then
             echo "bitsim and bitrl have not changed"
             # A nightly run with nothing new has nothing to deploy
