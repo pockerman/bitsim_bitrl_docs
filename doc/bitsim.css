@@ -9,3 +9,39 @@ table.markdownTable td:not(:only-child) img {
     max-width: min(480px, 42vw);
     height: auto;
 }
+
+/* Code in C++ and Python, as the example pages show it: doxygen-awesome-tabs.js
+   turns a <div class="tabbed"> list into tabs, one item a tab, with a button for
+   each above it. Without the script every item shows, one after the other. */
+.tabbed > ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.tabbed:has(> ul > li.selected) > ul > li:not(.selected) {
+    display: none;
+}
+.tabs-overview-container {
+    margin-top: 1em;
+}
+.tabs-overview {
+    display: flex;
+    border-bottom: 1px solid #c4cfe5;
+}
+.tabs-overview button.tab-button {
+    font: inherit;
+    padding: 0.4em 1.4em;
+    margin-bottom: -1px;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 4px 4px 0 0;
+    background: none;
+    color: #3d578c;
+    cursor: pointer;
+}
+.tabs-overview button.tab-button.active {
+    border-color: #c4cfe5;
+    background: #fbfcfd;
+    color: black;
+    font-weight: bold;
+}
