@@ -45,3 +45,10 @@ table.markdownTable td:not(:only-child) img {
     color: black;
     font-weight: bold;
 }
+
+/* The logo beside the project's name, at the height of the name and its brief */
+#projectlogo img {
+    height: 48px;
+    width: auto;
+    margin-right: 8px;
+}
