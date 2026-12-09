@@ -162,11 +162,12 @@ What the model leaves out:
 \ref bitsim::sensors::UltrasoundMessage "UltrasoundMessage":
 
 @code
-{"distance": 62.0, "unit": "cm", "timestamp": "2026-11-18 10:15:02"}
+{"seq": 812, "t": 81.234, "distance": 0.62}
+{"seq": 813, "t": 81.334, "distance": null}
 @endcode
 
-`unit` is m, cm or mm, and m if it is missing; the backend reads metres either way. `timestamp`,
-in UTC, is optional. Until the first message it reads `max_distance`. See \ref bitsim_sensors_mqtt.
+`distance` is in metres, and `null` when no echo came back within range, which the backend reads as
+`max_distance`. Until the first message it reads `max_distance` too. See \ref bitsim_sensors_mqtt.
 
 ## Lidar
 
@@ -280,7 +281,7 @@ What the model leaves out:
 `elements`:
 
 @code
-{"values": [0.91, 0.12, 0.88]}
+{"seq": 812, "t": 81.234, "values": [0.91, 0.12, 0.88]}
 @endcode
 
 The board divides each ADC reading by the reading over white paper. Values outside [0, 1] are
@@ -357,10 +358,10 @@ What the model leaves out:
 \ref bitsim::sensors::IMUMessage "IMUMessage":
 
 @code
-{"accel": [0.12, -0.03, 9.79], "gyro": [0.001, -0.002, 0.35]}
+{"seq": 812, "t": 81.234, "accel": [0.12, -0.03, 9.79], "gyro": [0.001, -0.002, 0.35]}
 @endcode
 
-in m/s² and rad/s, along the axes of the IMU, which the board should line up with the robot's.
+in m/s² and rad/s, with an optional `temp` [C], along the axes of the IMU, which the board should line up with the robot's.
 Many IMUs report in g and deg/s, so the board converts. Until the first message the backend reads
 zeros. See \ref bitsim_sensors_mqtt.
 
@@ -572,40 +573,52 @@ and the filter learns the gyroscope's bias as it drives, 0.0032 rad/s against th
 \anchor bitsim_sensors_mqtt
 ## Real sensors over MQTT
 
-A real sensor sits on a board, an Arduino or a Raspberry Pi, that publishes each reading as JSON
-on a topic of its own. Each MQTT backend reads its topic through an
+A real sensor sits on a board, an Arduino or a Raspberry Pi, that publishes each reading as JSON,
+in the format of the \ref bitsim_mqtt "MQTT convention", on `<robot>/<device>/data`: the robot's
+name, then the sensor's. Every message has a header, `seq`, which counts up by one for each message
+on the topic, and `t`, the board's clock when it measured [s], and may have a `stamp`, the moment in
+UTC as `"2026-12-09T14:03:21.125Z"`. Each MQTT backend reads its topic through an
 \ref bitsim::sensors::backends::MQTT_SensorChannel "MQTT_SensorChannel", so they all behave alike:
 
 - **Reading never waits.** `read_values()` takes every message that has arrived since the last
   read and keeps the latest valid one, so an application that reads often keeps up with a board
-  that publishes often. Invalid messages are ignored and counted in `n_rejected()`.
+  that publishes often. A message that is not a JSON object with the header, or that the backend
+  cannot use, is ignored and counted in `n_rejected()`.
+- **Lost messages are counted.** `channel().sequence()` counts the gaps in `seq`, and the times it
+  went back, when the board started again.
 - **Until the first message** a backend reads a neutral value: `max_distance`, white, or zeros.
   So check **`is_alive()`**, which is true while valid messages arrive at most `timeout` apart,
   0.5 s by default, before trusting a reading. A board that goes quiet leaves its last reading.
-- **Connect before reading.** A backend makes its own subscriber from its `broker` and `topic`
-  when `connect()` is called, or reads a \ref bitsim::network::MqttSubscriber "MqttSubscriber" you
-  connected and pass to its constructor. Reading a backend that is not connected throws, so a
+- **Connect before reading.** A backend makes its own subscriber from its `broker`, `robot` and
+  `device` when `connect()` is called, or reads a \ref bitsim::network::MqttSubscriber "MqttSubscriber"
+  you connected and pass to its constructor. Reading a backend that is not connected throws, so a
   forgotten `connect()` does not look like a clear path.
 - **`receive(text)`** hands a backend a message without a broker, for tests.
-- **Timestamps** are optional: `"timestamp": "2026-11-18 10:15:02"`, in UTC. Without one, the
-  message counts from when it arrived.
+- **Time.** Without a `stamp`, a message counts from when it arrived.
 
-In a robot file, give the sensor `"backend": "MQTT"` and its `broker` and `topic`, then connect it:
+In a robot file, name the robot once in the `mqtt` section and give each sensor the backend `MQTT`.
+The topic of each sensor is made from the name of the robot and the key of the sensor. A sensor can set its own `broker`, or
+a `device` name other than its key. Then connect it:
 
 @code{.json}
-"front-sonar": {"backend": "MQTT", "broker": "tcp://localhost:1883", "topic": "odysseus/sonar", ...}
+"mqtt": {"robot": "odysseus", "broker": "tcp://localhost:1883"},
+"sensors": {
+  "sensors": {
+    "front-sonar": {"type": "ultrasonic-range", "backend": "MQTT", ...}
+  }
+}
 @endcode
 
 @code{.cpp}
 using bitsim::sensors::backends::MQTT_UltrasonicBackend;
 auto sonar = std::dynamic_pointer_cast<MQTT_UltrasonicBackend>(robot.get_sonar()->range_backend());
-sonar->connect();
+sonar->connect(); // reads odysseus/front-sonar/data
 @endcode
 
 With a broker on your computer you can stand in for the board:
 
 @code{.sh}
-mosquitto_pub -t odysseus/sonar -m '{"distance": 35, "unit": "cm"}'
+mosquitto_pub -t odysseus/front-sonar/data -m '{"seq": 1, "t": 0.1, "distance": 0.35}'
 @endcode
 
 Every MQTT client after the first in a program takes about 2 s to connect; that is Paho's, not
@@ -616,8 +629,8 @@ bitsim's. A program with a few sensors spends some seconds starting.
 | Piece | What it is |
 | ----- | ---------- |
 | \ref bitsim::sensors::SensorManager "SensorManager" | keeps a list of sensors; `update()` reads all the enabled ones |
-| \ref bitsim::sensors::OdometryMessage "OdometryMessage" | `{"x": ..., "y": ..., "yaw": ...}`, a pose estimate from a board, with an optional UTC `timestamp` |
-| \ref bitsim::sensors::CameraMessage "CameraMessage" | a base64 JPEG image, for a camera that publishes over MQTT |
+| \ref bitsim::sensors::OdometryMessage "OdometryMessage" | `{"seq": ..., "t": ..., "x": ..., "y": ..., "yaw": ...}`, a pose estimate from a board |
+| \ref bitsim::sensors::CameraMessage "CameraMessage" | `{"seq": ..., "t": ..., "format": "jpeg", "image": ...}`, a frame in base64, for a camera that publishes over MQTT |
 | \ref bitsim::sensors::EigenVectorMessage "EigenVectorMessage" | a vector of numbers as `[1.0, 2.0, ...]` |
 
 ## Adding a sensor
