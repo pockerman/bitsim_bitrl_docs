@@ -3,9 +3,14 @@ name: Build and Deploy Docs
 # The site is built from the latest commit of bitsim's and bitrl's default
 # branches. On every push to main it is rebuilt with them. Every night, and when
 # started by hand, the workflow also commits them to main as the submodules, and
-# a nightly run rebuilds the site only if they changed.
+# a nightly run rebuilds the site only if they changed. A pull request builds the
+# site the same way, to check it and to look at it, and deploys nothing: its
+# HTML is an artifact of the run, "site-preview".
 on:
   push:
+    branches:
+      - main
+  pull_request:
     branches:
       - main
   schedule:
@@ -17,9 +22,11 @@ permissions:
   pages: write
   id-token: write
 
+# Deploys wait for each other; a pull request's builds have their own group, and a newer push
+# to it cancels the older build
 concurrency:
-  group: "pages"
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('preview-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -37,6 +44,11 @@ jobs:
         id: update
         run: |
           git submodule update --remote libs/bitsim libs/bitrl
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git submodule status
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "${{ github.event_name }}" = "push" ]; then
             # Build with what bitsim and bitrl are now; the next nightly run records it
             git submodule status
@@ -61,16 +73,27 @@ jobs:
           git push
           echo "deploy=true" >> "$GITHUB_OUTPUT"
 
+      # A pull request builds, but does not deploy
       - name: Install dependencies
-        if: steps.update.outputs.deploy == 'true'
+        if: github.event_name == 'pull_request' || steps.update.outputs.deploy == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y doxygen graphviz
 
       - name: Build documentation with Doxygen
-        if: steps.update.outputs.deploy == 'true'
+        if: github.event_name == 'pull_request' || steps.update.outputs.deploy == 'true'
         run: |
+          doxygen --version
           doxygen Doxyfile
+
+      # The site a pull request would deploy, to download and look at
+      - name: Upload the preview
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-preview
+          path: ./docs/html
+          retention-days: 7
 
       # Upload the generated HTML as a Pages artifact
       - name: Upload Pages artifact

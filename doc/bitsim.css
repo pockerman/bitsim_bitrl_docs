@@ -1,18 +1,124 @@
-/* Additions to Doxygen's own style for this site */
+/* The site's own style, on top of doxygen-awesome.css: the colours of the logo, the front page's
+   gallery, and the C++ and Python tabs of the example pages */
 
-/* The images in a table of more than one column, such as the grids of GIFs on
-   the front pages of bitsim and bitrl, share the width of the page. A table of
-   one column, as on the example pages, keeps its images at their own size. The
-   first row of a Markdown table is its header, so its cells are th. */
+/* The colours of the logo: navy #1f2731, blue #3b8fe0 and orange #f39219. Links are a darker blue
+   than the logo's, to read on white */
+html {
+    --primary-color: #1f6fbf;
+    --primary-dark-color: #1f2731;
+    --primary-light-color: #3b8fe0;
+    --accent-color: #f39219;
+    --link-color: var(--primary-color);
+
+    --content-maxwidth: 1100px;
+    --spacing-large: 18px;
+
+    /* the browser's own parts, the scrollbars, in the page's colours */
+    color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+    html:not(.light-mode) {
+        --primary-color: #6cb0f0;
+        --primary-dark-color: #a9cff5;
+        --primary-light-color: #3b8fe0;
+        --link-color: var(--primary-color);
+        color-scheme: dark;
+    }
+}
+
+/* The logo beside the project's name, and an orange rule across the page under the header, the
+   orange of the logo */
+#projectlogo img {
+    height: 48px;
+    width: auto;
+    margin-right: 8px;
+}
+#top {
+    border-bottom: 3px solid var(--accent-color);
+}
+
+/* The tree of pages on the left starts as one closed entry, the project, which the menu at the top
+   already is, so it is hidden: what stays is the outline of the page on the right, which Doxygen
+   shows only with GENERATE_TREEVIEW */
+#side-nav {
+    display: none;
+}
+#doc-content {
+    margin-left: 0 !important;
+}
+#page-nav {
+    background: var(--page-background-color);
+    border-left: 1px solid var(--separator-color);
+}
+/* Doxygen's thin scrollbars keep the browser's light colours, even in dark mode */
+#doc-content,
+#page-nav-tree {
+    scrollbar-color: var(--separator-color) var(--page-background-color);
+}
+
+/* ---------------------------------------------------------------------------------------------
+   The gallery: a table of images, as on the front pages of bitsim and bitrl. Each image is a card
+   with its caption under it, without the borders and the coloured header of a table. A table of
+   one column, as on the example pages, keeps its images at their own size
+   --------------------------------------------------------------------------------------------- */
+div.contents table.markdownTable:has(img) {
+    border: none;
+    box-shadow: none;
+    background: none;
+    border-collapse: separate;
+    border-spacing: 20px 0;
+    margin: 0 -20px;
+    width: calc(100% + 40px);
+    overflow: visible;
+}
+div.contents table.markdownTable:has(img) tbody,
+div.contents table.markdownTable:has(img) tr,
+div.contents table.markdownTable:has(img) th,
+div.contents table.markdownTable:has(img) td {
+    border: none !important;
+    background: none !important;
+    box-shadow: none;
+}
+div.contents table.markdownTable:has(img) th,
+div.contents table.markdownTable:has(img) td {
+    vertical-align: bottom;
+    padding: 0;
+}
+/* the row of captions under a row of images */
+div.contents table.markdownTable:has(img) tr:not(:has(img)) td {
+    vertical-align: top;
+    padding: 10px 4px 34px 4px;
+    font-size: 0.92em;
+    line-height: 1.5;
+    color: var(--page-secondary-foreground-color);
+    text-align: left !important;
+}
+div.contents table.markdownTable:has(img) img {
+    display: block;
+    margin: 0 auto;
+    border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(31, 39, 49, 0.18);
+}
 table.markdownTable th:not(:only-child) img,
 table.markdownTable td:not(:only-child) img {
-    max-width: min(480px, 42vw);
+    max-width: 100%;
     height: auto;
 }
 
-/* Code in C++ and Python, as the example pages show it: doxygen-awesome-tabs.js
-   turns a <div class="tabbed"> list into tabs, one item a tab, with a button for
-   each above it. Without the script every item shows, one after the other. */
+/* Images on the example pages, outside a table */
+div.contents p > img,
+div.contents div.image img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Code in C++ and Python, as the example pages show it: doxygen-awesome-tabs.js turns a
+   <div class="tabbed"> list into tabs, one item a tab, with a button for each above it. Without
+   the script every item shows, one after the other
+   --------------------------------------------------------------------------------------------- */
 .tabbed > ul {
     list-style: none;
     margin: 0;
@@ -26,29 +132,25 @@ table.markdownTable td:not(:only-child) img {
 }
 .tabs-overview {
     display: flex;
-    border-bottom: 1px solid #c4cfe5;
+    gap: 4px;
+    border-bottom: 1px solid var(--separator-color);
 }
 .tabs-overview button.tab-button {
     font: inherit;
-    padding: 0.4em 1.4em;
+    font-size: 0.95em;
+    padding: 0.45em 1.2em;
     margin-bottom: -1px;
-    border: 1px solid transparent;
-    border-bottom: none;
-    border-radius: 4px 4px 0 0;
+    border: none;
+    border-bottom: 2px solid transparent;
     background: none;
-    color: #3d578c;
+    color: var(--page-secondary-foreground-color);
     cursor: pointer;
 }
-.tabs-overview button.tab-button.active {
-    border-color: #c4cfe5;
-    background: #fbfcfd;
-    color: black;
-    font-weight: bold;
+.tabs-overview button.tab-button:hover {
+    color: var(--page-foreground-color);
 }
-
-/* The logo beside the project's name, at the height of the name and its brief */
-#projectlogo img {
-    height: 48px;
-    width: auto;
-    margin-right: 8px;
+.tabs-overview button.tab-button.active {
+    border-bottom-color: var(--accent-color);
+    color: var(--page-foreground-color);
+    font-weight: 600;
 }
