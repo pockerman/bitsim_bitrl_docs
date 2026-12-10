@@ -12,6 +12,9 @@ html {
 
     --content-maxwidth: 1100px;
     --spacing-large: 18px;
+
+    /* the browser's own parts, the scrollbars, in the page's colours */
+    color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -20,6 +23,7 @@ html {
         --primary-dark-color: #a9cff5;
         --primary-light-color: #3b8fe0;
         --link-color: var(--primary-color);
+        color-scheme: dark;
     }
 }
 
@@ -32,6 +36,25 @@ html {
 }
 #top {
     border-bottom: 3px solid var(--accent-color);
+}
+
+/* The tree of pages on the left starts as one closed entry, the project, which the menu at the top
+   already is, so it is hidden: what stays is the outline of the page on the right, which Doxygen
+   shows only with GENERATE_TREEVIEW */
+#side-nav {
+    display: none;
+}
+#doc-content {
+    margin-left: 0 !important;
+}
+#page-nav {
+    background: var(--page-background-color);
+    border-left: 1px solid var(--separator-color);
+}
+/* Doxygen's thin scrollbars keep the browser's light colours, even in dark mode */
+#doc-content,
+#page-nav-tree {
+    scrollbar-color: var(--separator-color) var(--page-background-color);
 }
 
 /* ---------------------------------------------------------------------------------------------
