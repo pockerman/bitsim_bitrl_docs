@@ -16,9 +16,16 @@ modelled and what that model leaves out, and the messages the real ones send.
 | \ref bitsim::sensors::LidarSensor "LidarSensor" | distances all around, in the plane of the robot | one per beam, [m] | \ref bitsim::sensors::backends::CHRONO_LidarBackend "CHRONO_LidarBackend" | | `lidar` |
 | \ref bitsim::sensors::InfraredSensor "InfraredSensor" | reflectance of the floor under each element | one per element, in [0, 1] | \ref bitsim::sensors::backends::CHRONO_InfraredBackend "CHRONO_InfraredBackend" | \ref bitsim::sensors::backends::MQTT_InfraredBackend "MQTT_InfraredBackend" | `line-sensor` |
 | \ref bitsim::sensors::IMUSensor "IMUSensor" | specific force and angular velocity | 6, [m/s²] and [rad/s] | \ref bitsim::sensors::backends::CHRONO_IMUBackend "CHRONO_IMUBackend" | \ref bitsim::sensors::backends::MQTT_IMUBackend "MQTT_IMUBackend" | `imu` |
+| \ref bitsim::sensors::MagnetometerSensor "MagnetometerSensor" | the magnetic field | 3, [µT] | \ref bitsim::sensors::backends::SIM_MagnetometerBackend "SIM_MagnetometerBackend" | \ref bitsim::sensors::backends::MQTT_MagnetometerBackend "MQTT_MagnetometerBackend" | type `magnetometer`, on a board |
+| \ref bitsim::sensors::GPSSensor "GPSSensor" | position and velocity on the Earth | 7: fix, [deg], [m], [m/s] | \ref bitsim::sensors::backends::SIM_GPSBackend "SIM_GPSBackend" | \ref bitsim::sensors::backends::MQTT_GPSBackend "MQTT_GPSBackend" | type `gps`, on a board |
+| \ref bitsim::sensors::BatteryMonitorSensor "BatteryMonitorSensor" | a battery's voltage and current | 4: [V], [A], charge, cut off | \ref bitsim::sensors::backends::SIM_BatteryMonitorBackend "SIM_BatteryMonitorBackend" | \ref bitsim::sensors::backends::MQTT_BatteryMonitorBackend "MQTT_BatteryMonitorBackend" | type `battery-monitor`, on a board |
 | \ref bitsim::sensors::DownwardCamera "DownwardCamera" | an image of the floor ahead | an image | itself, from a \ref bitsim::sensors::FloorImage "FloorImage" | | `front-camera` |
 | camera stream | images from a real camera | an image | | \ref bitsim::sensors::backends::MJPEG_HTTPCameraBackend "MJPEG_HTTPCameraBackend", MJPEG over HTTP | |
 | wheel encoders | the angle each wheel has turned | one per motor, [rad] | \ref bitsim::actuators::backends::SIM_DCMotorBackend "SIM_DCMotorBackend" | \ref bitsim::actuators::backends::MQTT_DCMotorBackend "MQTT_DCMotorBackend" | `motors` |
+
+The magnetometer, the GPS receiver and the battery monitor are not in the simulated robot's file:
+make them in code, or, on a board, give \ref bitsim::runtime::BoardDiffDriveRobot "BoardDiffDriveRobot"
+sensors of the types `magnetometer`, `gps` and `battery-monitor` with the backend `MQTT`.
 
 The wheel encoders are part of the motors, not sensors of their own, and with
 \ref bitsim::estimation::DiffDriveOdometry "DiffDriveOdometry" they give the robot's pose; see
@@ -30,6 +37,7 @@ What each needs when bitsim is built; \ref bitsim_install says how to build it:
 | Backend | Needs |
 | ------- | ----- |
 | the simulated ultrasonic, lidar, infrared and IMU backends | `ENABLE_CHRONO` |
+| the simulated magnetometer, GPS and battery monitor backends | nothing |
 | the MQTT backends | `ENABLE_MQTT` |
 | \ref bitsim::sensors::DownwardCamera "DownwardCamera", \ref bitsim::sensors::FloorImage "FloorImage" | `ENABLE_OPENCV` |
 | \ref bitsim::sensors::backends::MJPEG_HTTPCameraBackend "MJPEG_HTTPCameraBackend" | `ENABLE_OPENCV`, and an OpenCV built with FFmpeg |
@@ -49,6 +57,9 @@ The examples that use them:
 | \ref bitsim_example_chrono_lidar_mapping | a lidar, whose scans build an occupancy grid map |
 | \ref bitsim_example_imu_heading | the IMU, with the sensors of the line following example |
 | \ref bitsim_example_wheel_odometry | the wheel encoders for odometry, with the sensors of the IMU example |
+| \ref bitsim_example_magnetometer_heading | a magnetometer, calibrated, for the heading |
+| \ref bitsim_example_gps_odometry_fusion | a GPS receiver, fused with odometry and the gyroscope |
+| \ref bitsim_example_ekf_sensor_fusion_mqtt | GPS fixes that come over MQTT, fused with an extended Kalman filter |
 | \ref bitsim_example_ekf_sensor_fusion | all of them, the camera, the infrared elements, both ultrasonic sensors, the IMU and the encoders, fused with an extended Kalman filter |
 
 ## How a sensor works
@@ -365,6 +376,149 @@ in m/s² and rad/s, with an optional `temp` [C], along the axes of the IMU, whic
 Many IMUs report in g and deg/s, so the board converts. Until the first message the backend reads
 zeros. See \ref bitsim_sensors_mqtt.
 
+## Magnetometer
+
+A three axis magnetometer, such as a QMC5883L or the magnetometer of an MPU-9250, measures the
+magnetic field along the axes of its board: where nothing near it distorts the field, the Earth's,
+about 25 to 65 µT, whose horizontal part points to magnetic north.
+
+**Values:** three, the field along the axes of the body it is on [µT].
+\ref bitsim::sensors::MagnetometerSensor::field "field" gives them as an array, and
+\ref bitsim::estimation::magnetic_heading "magnetic_heading" turns a reading into a heading.
+
+### The simulated magnetometer
+
+\ref bitsim::sensors::backends::SIM_MagnetometerBackend "SIM_MagnetometerBackend" takes the
+orientation of its body, \f$R\f$, from whatever simulates it, and reads
+
+\f[
+b = S\,R^T b_{earth} + h + d + n
+\f]
+
+rounded to its resolution. \f$b_{earth}\f$ is the Earth's field in the world, by default 20 µT north
+along x and 45 µT down. \f$h\f$ is **hard iron**, magnetised material on the body, a motor's magnets
+or a steel screw, which turns with the body and offsets every reading by the same amount.
+\f$S\f$ is **soft iron**, material the Earth's field magnetises, which bends the field and turns
+the sphere the readings should lie on into an ellipsoid. \f$d\f$ is a disturbance, such as the
+field of the robot's motors, and \f$n\f$ normal noise.
+
+| Setting | Robot file | Meaning |
+| ------- | ---------- | ------- |
+| \f$b_{earth}\f$ | `earth_field` | the Earth's field in the world [µT] |
+| \f$S\f$ | `soft_iron` | a 3 × 3 array of rows |
+| \f$h\f$ | `hard_iron` | [µT] |
+| \f$\sigma\f$ | `noise` | on each axis [µT] |
+| | `resolution` | readings are whole steps of it [µT]; 0 for none |
+| | `seed` | of the noise generator |
+| rate | `update_rate` | readings per second |
+
+\ref bitsim::estimation::MagnetometerCalibration "MagnetometerCalibration" finds \f$h\f$ and
+\f$S\f$ from readings in many orientations, or from a turn on the spot for a robot on the floor;
+\ref bitsim_example_magnetometer_heading calibrates one and steers by it.
+
+### The real magnetometer
+
+\ref bitsim::sensors::backends::MQTT_MagnetometerBackend "MQTT_MagnetometerBackend" reads a
+\ref bitsim::sensors::MagnetometerMessage "MagnetometerMessage":
+
+@code
+{"seq": 812, "t": 81.234, "field": [19.6, -3.2, -44.8]}
+@endcode
+
+as the magnetometer reads it: the board does not take off hard or soft iron, the calibration does.
+Until the first message the backend reads zeros. See \ref bitsim_sensors_mqtt.
+
+## GPS receiver
+
+A GPS receiver gives a fix a few times a second: where it is on the Earth, and how fast it moves.
+
+**Values:** seven: 1 with a fix and 0 without, the latitude and longitude [degrees, WGS84], the
+altitude above the ellipsoid [m], and the velocity east, north and up [m/s].
+\ref bitsim::sensors::GPSSensor::fix "fix" gives them as a
+\ref bitsim::sensors::GPSFix "GPSFix", with the time the receiver measured it, and
+\ref bitsim::geometry::LocalTangentPlane "LocalTangentPlane" turns latitude and longitude into
+metres east and north of an origin.
+
+### The simulated receiver
+
+\ref bitsim::sensors::backends::SIM_GPSBackend "SIM_GPSBackend" is given the truth every step, in
+metres from its origin, and gives fixes at its update rate, each measured `latency` seconds before
+it is ready. A fix is off by
+
+- a **drift**, a first-order Gauss-Markov process: the error of the satellites' orbits and clocks
+  and of the atmosphere, which wanders slowly, so that a receiver standing still sees its fix
+  wander by metres over minutes. Two fixes a second apart are off by nearly the same;
+- **noise**, new each fix.
+
+Its velocity, from the Doppler shift, has noise only. During an outage, under a bridge or in a
+tunnel, its fixes are not valid, and the drift goes on.
+
+| Setting | Robot file | Default |
+| ------- | ---------- | ------- |
+| the origin | `origin` | latitude, longitude [degrees] and altitude [m] |
+| noise | `horizontal_noise`, `vertical_noise` | 0.8 m and 1.5 m |
+| drift | `horizontal_drift`, `vertical_drift`, `drift_time` | 1.5 m and 3 m, with a time constant of 60 s |
+| velocity noise | `velocity_noise` | 0.05 m/s |
+| | `latency` | 0.1 s |
+| | `seed` | of the noise generator |
+| rate | `update_rate` | fixes per second |
+
+Because the drift is the same from one fix to the next, a filter that takes the fixes as
+independent believes them more than it should; \ref bitsim_example_gps_odometry_fusion shows it.
+
+### The real receiver
+
+\ref bitsim::sensors::backends::MQTT_GPSBackend "MQTT_GPSBackend" reads a
+\ref bitsim::sensors::GPSMessage "GPSMessage", one fix:
+
+@code
+{"seq": 812, "t": 81.2, "fix": 1, "lat": 51.477912, "lon": -0.001473, "alt": 46.2,
+ "vel": [1.21, 0.88, 0.0], "hdop": 0.9, "sats": 11}
+@endcode
+
+`fix` is the quality of the fix, as NMEA's GGA gives it: 0 none, 1 standalone, 2 differential,
+4 RTK fixed and 5 RTK float. With a fix, `lat`, `lon` and `alt` are required; `vel`, `hdop` and
+`sats` are optional. `t` is when the receiver measured the fix. A message with `"fix": 0` makes the
+backend report no fix, and so does the backend until the first message. See
+\ref bitsim_sensors_mqtt.
+
+## Battery monitor
+
+A battery monitor, such as an INA219, measures the voltage at the terminals of a battery and the
+current drawn from it.
+
+**Values:** four: the voltage [V], the current [A], negative while the battery charges, the state
+of charge from 0 to 1, or NaN if the monitor does not know it, and 1 if the protection has cut the
+battery off, else 0. \ref bitsim::sensors::BatteryMonitorSensor "BatteryMonitorSensor" picks them
+out with `voltage`, `current`, `state_of_charge`, none when unknown, and `is_cut_off`.
+
+### The simulated monitor
+
+\ref bitsim::sensors::backends::SIM_BatteryMonitorBackend "SIM_BatteryMonitorBackend" reads a
+simulated \ref bitsim::actuators::Battery "Battery", see \ref bitsim_actuators_guide, which may be the
+one the robot's motors draw from:
+
+| Setting | Robot file | Meaning |
+| ------- | ---------- | ------- |
+| | `voltage_noise` | standard deviation [V] |
+| | `current_noise` | standard deviation [A] |
+| | `report_soc` | whether the monitor knows the state of charge; false by default, as an INA219 does not |
+| | `seed` | of the noise generator |
+| rate | `update_rate` | readings per second |
+
+### The real monitor
+
+\ref bitsim::sensors::backends::MQTT_BatteryMonitorBackend "MQTT_BatteryMonitorBackend" reads a
+\ref bitsim::sensors::BatteryMessage "BatteryMessage":
+
+@code
+{"seq": 812, "t": 81.234, "voltage": 11.62, "current": 0.84, "soc": 0.71}
+@endcode
+
+`soc`, if the board works it out, and `cut_off`, true once the protection has opened the battery,
+are optional. Until the first message the backend reads zeros, with no state of charge. See
+\ref bitsim_sensors_mqtt.
+
 \anchor bitsim_sensors_odometry
 ## Wheel encoders and odometry
 
@@ -597,8 +751,8 @@ UTC as `"2026-12-09T14:03:21.125Z"`. Each MQTT backend reads its topic through a
 - **Time.** Without a `stamp`, a message counts from when it arrived.
 
 In a robot file, name the robot once in the `mqtt` section and give each sensor the backend `MQTT`.
-The topic of each sensor is made from the name of the robot and the key of the sensor. A sensor can set its own `broker`, or
-a `device` name other than its key. Then connect it:
+The topic of each sensor is made from the name of the robot and the key of the sensor. A sensor can
+set its own `broker`, or a `device` name other than its key. Then connect it:
 
 @code{.json}
 "mqtt": {"robot": "odysseus", "broker": "tcp://localhost:1883"},
