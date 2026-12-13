@@ -77,7 +77,6 @@ past the corner of an occupied cell. The grid planners all search these moves:
 | \ref bitsim::planning::theta_star_grid "theta_star_grid", Theta* | a shorter path, at any angle, through a few corners | about as many as A* |
 
 @code{.cpp}
-#include "bitsim/planning/a_star_search.h"
 #include "bitsim/planning/grid_search.h"
 
 const GridCell start = grid.to_cell(world.start()[0], world.start()[1]);
@@ -86,8 +85,12 @@ const auto path = a_star_grid(grid, start, goal);         // path.found, path.pa
 const auto any_angle = theta_star_grid(grid, start, goal); // its path is the corners
 @endcode
 
-\ref bitsim::planning::a_star "a_star" itself works on any graph: give it the start, the goal, and
-functions for the neighbours, the cost of a move and the heuristic.
+The searches themselves work on any graph. \ref bitsim::planning::a_star "a_star",
+\ref bitsim::planning::bfs "bfs" and \ref bitsim::planning::theta_star "theta_star", in
+`bitsim/planning/graph_search.h`, take the start, the goal, and functions for the neighbours, the
+cost of a move and the heuristic, and, for Theta*, the line of sight between two nodes. The grid
+searches above, and those on the adaptive mesh, `a_star_mesh`, `bfs_mesh` and `theta_star_mesh` in
+`bitsim/planning/mesh_search.h`, give them the cells or the elements of their map.
 
 ## Building a grid from range scans
 
