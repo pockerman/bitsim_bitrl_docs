@@ -145,7 +145,7 @@ straight ahead only.
 
 | Setting | Robot file | Meaning |
 | ------- | ---------- | ------- |
-| position | `frame_pos` (or `mounted_position`) | where it is on the body [m] |
+| position | `frame_pos` | where it is on the body [m] |
 | direction | `yaw` | where it looks, about the body's z axis from x [deg]; 0 if missing |
 | range | `min_distance`, `max_distance` | what it can measure [m]; 0.02 and 4 for an HC-SR04 |
 | beam | `beam_angle`, `n_rays` | the width of the cone [deg], and the rays cast across it |
@@ -208,7 +208,7 @@ what \ref bitsim::planning::ProbabilityGrid::integrate_scan "ProbabilityGrid::in
 
 | Setting | Robot file | Meaning |
 | ------- | ---------- | ------- |
-| position | `frame_pos` (or `mounted_position`) | where it is on the body [m] |
+| position | `frame_pos` | where it is on the body [m] |
 | beams | `n_beams`, `field_of_view`, `yaw` | how many, across how wide [deg], centred where [deg]; 360 over 360 by default |
 | range | `min_range`, `max_range` | what it can measure [m]; 0.15 and 12 by default |
 | rate | `update_rate` | scans per second; 10 by default |
