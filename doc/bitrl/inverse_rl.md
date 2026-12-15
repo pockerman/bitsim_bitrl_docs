@@ -1,0 +1,427 @@
+\page bitrl_inverse_rl_guide Inverse reinforcement learning
+
+Reinforcement learning starts from a reward and finds the behaviour that collects the most of it.
+Inverse reinforcement learning (IRL) goes the other way: it starts from behaviour, a set of
+demonstrations by an expert, and finds a reward that the behaviour is good at. The term and the
+problem go back to Russell (1998) and Ng and Russell (2000).
+
+There are three reasons to want the reward and not just a copy of the behaviour:
+
+- **Rewards are hard to write.** A reward that looks right often teaches the wrong thing: the agent
+  finds a way to collect it that nobody intended, or the reward is too sparse to learn from. It is
+  often easier to show the task than to score it.
+- **A reward carries over better than a policy.** A policy says what to do in the states it was
+  trained on. A reward says what is wanted, and a new policy can be trained on it when the
+  environment changes: another map, another robot, other dynamics.
+- **A reward explains the behaviour.** It says what the expert cares about, which is useful in its
+  own right, for example to predict where a person will walk.
+
+This page covers the problem, why it is harder than it looks, the main families of methods and how
+to measure what they recover. The methods are the ones bitrl implements; \ref bitrl_irl_in_bitrl
+"the last section" lists them.
+
+## Imitation and inverse RL
+
+Learning from demonstrations comes in three families:
+
+| Family | Learns | Needs the dynamics | Main methods |
+| ------ | ------ | ------------------ | ------------ |
+| behaviour cloning | a policy, by supervised learning on the expert's state-action pairs | no | behaviour cloning, DAgger |
+| inverse RL | a reward, then a policy trained on it | most methods solve the environment many times, so they need a model or a simulator | apprenticeship learning, maximum-margin planning, maximum-entropy IRL, deep maximum-entropy IRL |
+| adversarial imitation | a policy, and in AIRL also a reward, by playing a policy against a classifier | no, they only sample the environment | GAIL, AIRL |
+
+Behaviour cloning is the simplest and needs no environment at all, but it cannot recover from its own
+mistakes. Inverse RL gives a reward that can be reused, at the cost of solving the environment again
+and again. Adversarial methods sample the environment instead of solving it, so they scale to large
+and continuous problems.
+
+## The problem
+
+An environment without its reward is a Markov decision process
+\f$\mathcal{M} \setminus R = (\mathcal{S}, \mathcal{A}, P, \gamma, \rho_0)\f$: states \f$\mathcal{S}\f$,
+actions \f$\mathcal{A}\f$, transition probabilities \f$P(s' \mid s, a)\f$, a discount \f$\gamma\f$ and a
+distribution of start states \f$\rho_0\f$. An expert acts with a policy \f$\pi_E\f$ that we do not see.
+What we see is \f$m\f$ demonstrations, the trajectories
+
+\f[
+\mathcal{D} = \{\tau_1, \dots, \tau_m\}, \qquad \tau_i = (s^i_0, a^i_0, s^i_1, a^i_1, \dots, s^i_{T_i}).
+\f]
+
+IRL looks for a reward \f$R\f$ under which \f$\pi_E\f$ is optimal, or close to it, and usually also for a
+policy that is good under that reward.
+
+### Why the problem is ill-posed
+
+Many rewards explain the same behaviour, and some of them explain every behaviour:
+
+- **The zero reward.** Under \f$R = 0\f$ every policy is optimal, the expert's included. Any method
+  must rule out such trivial answers.
+- **Scaling.** Multiplying a reward by a positive constant does not change which policies are
+  optimal.
+- **Shaping.** For any function \f$\Phi\f$ of the state, the reward
+  \f[
+  R'(s, a, s') = R(s, a, s') + \gamma \Phi(s') - \Phi(s)
+  \f]
+  has the same optimal policies as \f$R\f$ (Ng, Harada and Russell, 1999). Demonstrations alone cannot
+  tell \f$R\f$ and \f$R'\f$ apart, so a recovered reward is at best the true one up to shaping.
+- **Too few demonstrations.** The expert visits only some states and takes only some actions. The
+  reward in the states it never visits is not constrained at all.
+- **An imperfect expert.** People and controllers make mistakes, so the demonstrations need not be
+  optimal for any reward.
+
+Ng and Russell describe the whole set of rewards for which a policy is optimal. For a finite MDP with
+a reward on states, a policy that always takes action \f$a_1\f$ is optimal if and only if, for every
+other action \f$a\f$,
+
+\f[
+(P_{a_1} - P_a)(I - \gamma P_{a_1})^{-1} R \succeq 0,
+\f]
+
+where \f$P_a\f$ is the transition matrix of action \f$a\f$ and \f$\succeq\f$ holds element by element.
+\f$R = 0\f$ satisfies it, which is the ill-posedness in one line. Every IRL method therefore adds a
+principle that picks one reward out of the set: the largest margin between the expert and other
+policies, the most entropy, or the reward that best tells the expert from the learner. The methods
+below differ mainly in that choice.
+
+## Rewards made of features
+
+Most methods do not learn a free number for every state. They describe a state by a vector of
+features \f$\phi(s) \in \mathbb{R}^k\f$, such as the distance to the goal, the clearance to the nearest
+obstacle or the type of floor, and learn a reward over the features. The simplest is linear:
+
+\f[
+R_w(s) = w^\top \phi(s).
+\f]
+
+A linear reward turns the return of a policy into a dot product. The *feature expectations* of a
+policy are its discounted sum of features,
+
+\f[
+\mu(\pi) = \mathbb{E}\left[ \sum_{t=0}^{\infty} \gamma^t \phi(s_t) \,\middle|\, \pi \right],
+\qquad
+\mathbb{E}\left[ \sum_{t=0}^{\infty} \gamma^t R_w(s_t) \,\middle|\, \pi \right] = w^\top \mu(\pi),
+\f]
+
+and the expert's are estimated from the demonstrations:
+
+\f[
+\hat\mu_E = \frac{1}{m} \sum_{i=1}^{m} \sum_{t=0}^{T_i} \gamma^t \phi(s^i_t).
+\f]
+
+That gives the central idea of feature matching. If a policy has the expert's feature expectations,
+it collects the same return as the expert for every linear reward, the unknown true one included.
+More precisely, for any \f$w\f$ with \f$\lVert w \rVert_2 \le 1\f$,
+
+\f[
+\left| w^\top \mu(\pi) - w^\top \mu_E \right| \le \lVert \mu(\pi) - \mu_E \rVert_2,
+\f]
+
+so a policy within \f$\epsilon\f$ of the expert's feature expectations is within \f$\epsilon\f$ of the
+expert's return. The features decide what can be learned: a reward that depends on something the
+features do not describe cannot be recovered, however many demonstrations there are.
+
+## Behaviour cloning
+
+Behaviour cloning ignores rewards and dynamics. It treats the demonstrations as a labelled data set
+of states and actions, and fits a policy by maximum likelihood:
+
+\f[
+\max_\theta \sum_{i=1}^{m} \sum_{t} \log \pi_\theta(a^i_t \mid s^i_t).
+\f]
+
+It is fast and needs no access to the environment, and with plenty of data in the states that
+matter it works well; ALVINN, one of the first neural networks to steer a vehicle, learned this way
+(Pomerleau, 1989).
+Its weakness is *compounding errors*. The policy is trained only on states the expert visited. When
+it makes a small mistake it reaches a state the expert never saw, where its next action is a guess,
+and the mistakes add up. If the policy errs with probability \f$\epsilon\f$ in the expert's states, its
+cost over an episode of \f$T\f$ steps can grow as \f$O(\epsilon T^2)\f$ (Ross and Bagnell, 2010); a
+learner trained on the states it visits itself can bring that down to about \f$O(\epsilon T)\f$. DAgger (Ross, Gordon and
+Bagnell, 2011) fixes this by asking the expert to label the states the learner visits, which needs
+an expert that can be queried. Behaviour cloning is still the baseline every other method should
+beat.
+
+## Apprenticeship learning
+
+Abbeel and Ng (2004) turn feature matching into an algorithm. It does not try to recover the true
+reward. It looks for a policy whose feature expectations come close to the expert's, choosing each
+time the reward under which the policies found so far fall furthest short. The projection version
+runs:
+
+1. Start with any policy \f$\pi_0\f$, compute \f$\mu_0 = \mu(\pi_0)\f$ and set \f$\bar\mu_0 = \mu_0\f$.
+2. At iteration \f$i \ge 1\f$, take the reward weights \f$w_i = \hat\mu_E - \bar\mu_{i-1}\f$ and the
+   margin \f$t_i = \lVert w_i \rVert_2\f$. Stop if \f$t_i \le \epsilon\f$.
+3. Find the optimal policy \f$\pi_i\f$ for the reward \f$R(s) = w_i^\top \phi(s)\f$, for example by value
+   iteration, and compute \f$\mu_i = \mu(\pi_i)\f$.
+4. Project \f$\hat\mu_E\f$ onto the line from \f$\bar\mu_{i-1}\f$ to \f$\mu_i\f$:
+   \f[
+   \bar\mu_i = \bar\mu_{i-1}
+   + \frac{(\mu_i - \bar\mu_{i-1})^\top (\hat\mu_E - \bar\mu_{i-1})}
+          {(\mu_i - \bar\mu_{i-1})^\top (\mu_i - \bar\mu_{i-1})}
+     \,(\mu_i - \bar\mu_{i-1}),
+   \f]
+   and go back to step 2.
+
+When the true reward is linear in the features with \f$\lVert w^* \rVert_1 \le 1\f$, the algorithm
+stops after a number of iterations that depends on \f$k\f$, \f$\gamma\f$ and \f$\epsilon\f$ but not on
+the number of states, and some mixture of the policies \f$\pi_0, \dots, \pi_n\f$ is within \f$\epsilon\f$ of the
+expert's return. The weights \f$w_i\f$ are not an estimate of the true reward: they are the direction
+in which the current policies fall short. If a single policy is needed, take the one whose feature
+expectations are closest to \f$\hat\mu_E\f$, or solve a small quadratic program for the best mixture.
+
+Maximum-margin planning (Ratliff, Bagnell and Zinkevich, 2006) is a close relative: it looks for the
+reward under which the expert beats every other policy by a margin that grows with how different the
+policy is.
+
+## Maximum-entropy IRL
+
+Feature matching leaves a choice open: many policies, and many mixtures of them, match the expert's
+features. Ziebart, Maas, Bagnell and Dey (2008) resolve it with the principle of maximum entropy.
+Among all distributions over trajectories that match the expert's feature counts, take the one that
+commits to nothing else, the one with the most entropy. That distribution is exponential in the
+return of a trajectory:
+
+\f[
+P(\tau \mid w) = \frac{1}{Z(w)} \exp\left( \sum_t R_w(s_t) \right)
+\qquad \text{(deterministic dynamics)},
+\f]
+
+so trajectories with equal return are equally likely, and better trajectories are exponentially more
+likely. It is a model of a *noisy* expert: it explains demonstrations that are sometimes suboptimal,
+which a margin method cannot.
+
+The weights are found by maximising the likelihood of the demonstrations,
+\f$L(w) = \frac{1}{m} \sum_i \log P(\tau_i \mid w)\f$. With a linear reward \f$L\f$ is concave, and its
+gradient is the difference between the expert's feature counts and the ones the model expects:
+
+\f[
+\nabla_w L = \tilde\mu_E - \sum_{s \in \mathcal{S}} D(s)\, \phi(s),
+\qquad
+\tilde\mu_E = \frac{1}{m} \sum_{i} \sum_{t} \phi(s^i_t),
+\f]
+
+where \f$D(s)\f$ is the expected number of visits to state \f$s\f$ under the current model. At the
+optimum the gradient is zero, so the model matches the expert's feature counts exactly.
+
+### Computing the gradient
+
+For stochastic dynamics the right model is the maximum *causal* entropy one (Ziebart, Bagnell and Dey,
+2010), which conditions each action only on the past and not on random outcomes still to come. It is
+computed with a backward pass, *soft value iteration*, and a forward pass. Over a horizon of \f$T\f$
+steps, with \f$V_T = 0\f$:
+
+\f[
+\begin{aligned}
+Q_t(s, a) &= R_w(s) + \sum_{s'} P(s' \mid s, a)\, V_{t+1}(s'), \\
+V_t(s)    &= \log \sum_{a} \exp Q_t(s, a), \\
+\pi_t(a \mid s) &= \exp\bigl(Q_t(s, a) - V_t(s)\bigr).
+\end{aligned}
+\f]
+
+This is value iteration with the maximum replaced by a *soft maximum*, the log-sum-exp. The policy it
+gives picks better actions more often but every action sometimes. The forward pass then propagates the
+start distribution through that policy:
+
+\f[
+D_0(s) = \rho_0(s), \qquad
+D_{t+1}(s') = \sum_{s, a} D_t(s)\, \pi_t(a \mid s)\, P(s' \mid s, a), \qquad
+D(s) = \sum_{t=0}^{T-1} D_t(s).
+\f]
+
+One gradient step therefore costs one soft value iteration and one forward pass, about
+\f$O(T\,|\mathcal{S}|\,|\mathcal{A}|\,b)\f$ where \f$b\f$ is the number of states an action can lead to.
+For an infinite horizon, use the discounted soft Bellman equation
+\f$Q(s, a) = R_w(s) + \gamma \sum_{s'} P(s' \mid s, a) V(s')\f$ until it converges, and discounted
+visitation counts on both sides of the gradient.
+
+The 2008 paper computes the backward pass with a partition-function recursion instead. For
+deterministic dynamics the two agree. For stochastic dynamics that recursion lets the expert's
+choices depend on how the randomness will turn out, which makes the model favour risky actions; the
+causal version above does not.
+
+Maximum-entropy IRL is the standard tabular method: the objective is concave for a linear reward, it
+tolerates suboptimal demonstrations, and it gives both a reward and a stochastic policy. Its cost is
+that it needs the dynamics \f$P\f$ and solves the environment at every gradient step, so it is limited
+to environments small enough to solve.
+
+## Deep maximum-entropy IRL
+
+A linear reward can only weigh the features it is given. When the reward depends on the features in
+a way a weighted sum cannot express, for example a cell is good only if it is near a blue object *and*
+far from a red one, the linear model fails however many demonstrations there are. Wulfmeier, Ondruska
+and Posner (2015) replace the weights with a neural network, \f$R_\theta(s) = f_\theta(\phi(s))\f$.
+
+The backward and forward passes are unchanged. Only the gradient changes: the likelihood depends on
+\f$\theta\f$ through the reward of each state, and its gradient with respect to the reward of state
+\f$s\f$ is the difference in visits, so
+
+\f[
+\nabla_\theta L = \sum_{s \in \mathcal{S}} \bigl( \tilde D_E(s) - D(s) \bigr)\, \nabla_\theta R_\theta(s),
+\f]
+
+where \f$\tilde D_E(s)\f$ counts the expert's visits to \f$s\f$ per demonstration. In practice the
+visit difference is handed to automatic differentiation as the gradient of the vector of rewards, and
+one backward pass through the network does the rest. The objective is no longer concave, so the
+result depends on the initial weights and on regularisation such as weight decay.
+
+## Adversarial imitation and adversarial IRL
+
+The methods above solve the environment at every step, which rules out large or continuous problems.
+Adversarial methods sample the environment instead, with any policy-gradient learner such as PPO.
+
+### GAIL
+
+Ho and Ermon (2016) show that IRL followed by RL comes down to matching the expert's *occupancy
+measure*, how often the policy takes each action in each state,
+\f$\rho_\pi(s, a) = \sum_t \gamma^t P(s_t = s, a_t = a \mid \pi)\f$. With a particular regulariser on
+the reward the matching becomes a game, as in a generative adversarial network. A classifier
+\f$D(s, a)\f$, the *discriminator*, learns to tell the expert's state-action pairs from the policy's:
+
+\f[
+\max_{D}\;
+\mathbb{E}_{\pi_E}\bigl[\log D(s, a)\bigr] + \mathbb{E}_{\pi}\bigl[\log\bigl(1 - D(s, a)\bigr)\bigr],
+\f]
+
+and the policy is trained by RL to fool it, with the reward \f$r(s, a) = -\log\bigl(1 - D(s, a)\bigr)\f$
+and an entropy bonus. Training alternates between a few discriminator steps on fresh rollouts and
+one policy update. The original paper used TRPO; PPO works as well.
+
+GAIL needs no dynamics and handles continuous states and actions, and it is far less prone than
+behaviour cloning to compounding errors, because the policy is trained on its own states. But it
+recovers a policy, not a reward: once the policy matches the expert the discriminator outputs
+\f$\tfrac12\f$ everywhere and carries no information.
+
+### AIRL
+
+Fu, Luo and Levine (2018) give the discriminator a structure that makes it hold a reward. With the
+policy's own probability \f$\pi(a \mid s)\f$,
+
+\f[
+D(s, a, s') = \frac{\exp f(s, a, s')}{\exp f(s, a, s') + \pi(a \mid s)},
+\qquad
+f(s, a, s') = g(s) + \gamma\, h(s') - h(s).
+\f]
+
+The policy's reward is
+\f$\log D - \log(1 - D) = f(s, a, s') - \log \pi(a \mid s)\f$, which is entropy-regularised RL on
+\f$f\f$. The term \f$g\f$ approximates the reward, and \f$h\f$ is a learned shaping term that absorbs the
+part of \f$f\f$ that comes from shaping. When \f$g\f$ depends only on the state and the dynamics are
+deterministic (and meet a mild condition the paper calls decomposability), at the optimum \f$g\f$ equals the true reward up to a constant and \f$h\f$ equals the
+optimal value function up to a constant. Because \f$g\f$ is free of shaping, which depends on the
+dynamics, it can be optimised again after the dynamics change. That is the transfer that GAIL's
+discriminator cannot give.
+
+Guided cost learning (Finn, Levine and Abbeel, 2016) is the sampling form of maximum-entropy IRL that
+AIRL grew from, and Finn, Christiano, Abbeel and Levine (2016) show how it relates to generative
+adversarial networks.
+
+## Measuring a recovered reward
+
+Comparing a recovered reward with the true one number by number is misleading, because of scaling and
+shaping: two rewards can differ everywhere and still give the same behaviour. What matters is how well
+an agent does when it optimises the recovered reward, judged by the true one. The standard measure is
+the *expected value difference* (Levine, Popović and Koltun, 2011):
+
+\f[
+\mathrm{EVD}(\hat R) = V^{\pi^*}_{R}(\rho_0) - V^{\hat\pi}_{R}(\rho_0),
+\f]
+
+where \f$\pi^*\f$ is optimal for the true reward \f$R\f$, \f$\hat\pi\f$ is optimal for the recovered
+reward \f$\hat R\f$, and both are evaluated under \f$R\f$. It is zero when the recovered reward leads to
+optimal behaviour, whatever its numbers look like. It needs the true reward, so it is a measure for
+benchmarks where the demonstrations come from an expert with a known reward.
+
+Three more checks are worth running:
+
+- **Transfer.** Optimise the recovered reward in a changed environment, another map or other
+  dynamics, and compute the EVD there. This is what a reward is for, and it is where a reward beats a
+  cloned policy.
+- **The same as the expert.** For methods that give only a policy, such as behaviour cloning and
+  GAIL, compare the policy's return under the true reward with the expert's.
+- **Distance between rewards.** When rewards do need comparing directly, the EPIC distance (Gleave et
+  al., 2021) first removes shaping and scale, then compares what is left.
+
+## Choosing a method
+
+| Situation | Method |
+| --------- | ------ |
+| plenty of demonstrations covering the states that matter, no environment to practise in | behaviour cloning |
+| small environment with known dynamics, reward linear in good features | maximum-entropy IRL; apprenticeship learning if only a policy is needed |
+| as above, but the reward is a nonlinear function of the features | deep maximum-entropy IRL |
+| large or continuous environment, a simulator, only a policy needed | GAIL |
+| large or continuous environment, a simulator, and the reward must carry over to changed dynamics | AIRL |
+
+## In practice
+
+- **Features decide the result.** No method recovers a reward its features cannot express. Scale the
+  features to similar ranges, and include a constant feature only if the length of an episode should
+  matter.
+- **Demonstrations.** Their number matters less than how much of the space they cover. A handful of
+  demonstrations from varied start states teaches more than many from the same one.
+- **Horizon.** Maximum-entropy IRL compares counts over the horizon it is given. Match it to the length
+  of the demonstrations, or use discounting on both sides of the gradient.
+- **Episodes that end.** When an episode ends, at a goal or in a crash, the policy stops collecting
+  reward. A learned reward that is positive everywhere makes the agent avoid ending episodes, and one
+  that is negative everywhere makes it end them as soon as it can. This is easy to miss in adversarial
+  methods, whose reward has a fixed sign. Kostrikov et al. (2019) fix it by treating the end of an
+  episode as an absorbing state with a learned reward of its own.
+- **The discriminator.** A discriminator that learns too fast gives the policy rewards that barely
+  change. Take few discriminator steps per policy update, and use a gradient penalty or label
+  smoothing.
+- **Seeds.** Adversarial methods vary more from seed to seed than tabular ones. Report results over
+  several seeds.
+
+## In bitrl {#bitrl_irl_in_bitrl}
+
+Inverse RL comes to bitrl in steps, each with a documented example. This section lists what each step
+adds and will link to its classes and examples as they are merged.
+
+1. **Foundations:** a type for expert demonstrations that records them from any policy and saves and
+   loads them as CSV; a linear reward over state features; a wrapper that replaces an environment's
+   reward with a learned one; a small grid world with known dynamics and features of every cell.
+2. **Behaviour cloning**, the baseline, with an example of where compounding errors take it.
+3. **Apprenticeship learning**, the projection version, solving each reward with
+   \ref bitrl::rl::algos::dp::ValueIteration "ValueIteration".
+4. **Maximum-entropy IRL**, with soft value iteration and visitation counts, measured by EVD and by
+   transfer to a changed grid.
+5. **Deep maximum-entropy IRL**, with a reward network in libtorch, on a grid whose reward a linear
+   model cannot express.
+6. **GAIL**, with bitrl's PPO as the learner, on CartPole.
+7. **AIRL**, and a robot task: learn the reward of the warehouse robot
+   (\ref bitrl::envs::pomdp::WarehouseRobot "WarehouseRobot") from the demonstrations of a scripted
+   controller, then train PPO on it.
+
+## References
+
+- P. Abbeel and A. Y. Ng. *Apprenticeship learning via inverse reinforcement learning.* ICML, 2004.
+- S. Arora and P. Doshi. *A survey of inverse reinforcement learning: challenges, methods and
+  progress.* Artificial Intelligence 297, 2021.
+- C. Finn, P. Christiano, P. Abbeel and S. Levine. *A connection between generative adversarial
+  networks, inverse reinforcement learning, and energy-based models.* NeurIPS workshop on adversarial
+  training, 2016.
+- C. Finn, S. Levine and P. Abbeel. *Guided cost learning: deep inverse optimal control via policy
+  optimization.* ICML, 2016.
+- J. Fu, K. Luo and S. Levine. *Learning robust rewards with adversarial inverse reinforcement
+  learning.* ICLR, 2018.
+- A. Gleave, M. Dennis, S. Legg, S. Russell and J. Leike. *Quantifying differences in reward
+  functions.* ICLR, 2021.
+- J. Ho and S. Ermon. *Generative adversarial imitation learning.* NeurIPS, 2016.
+- I. Kostrikov, K. K. Agrawal, D. Dwibedi, S. Levine and J. Tompson. *Discriminator-actor-critic:
+  addressing sample inefficiency and reward bias in adversarial imitation learning.* ICLR, 2019.
+- S. Levine, Z. Popović and V. Koltun. *Nonlinear inverse reinforcement learning with Gaussian
+  processes.* NeurIPS, 2011.
+- A. Y. Ng, D. Harada and S. Russell. *Policy invariance under reward transformations: theory and
+  application to reward shaping.* ICML, 1999.
+- A. Y. Ng and S. Russell. *Algorithms for inverse reinforcement learning.* ICML, 2000.
+- D. A. Pomerleau. *ALVINN: an autonomous land vehicle in a neural network.* NeurIPS, 1989.
+- N. Ratliff, J. A. Bagnell and M. Zinkevich. *Maximum margin planning.* ICML, 2006.
+- S. Ross and J. A. Bagnell. *Efficient reductions for imitation learning.* AISTATS, 2010.
+- S. Ross, G. Gordon and J. A. Bagnell. *A reduction of imitation learning and structured prediction
+  to no-regret online learning.* AISTATS, 2011.
+- S. Russell. *Learning agents for uncertain environments.* COLT, 1998.
+- M. Wulfmeier, P. Ondruska and I. Posner. *Maximum entropy deep inverse reinforcement learning.*
+  arXiv:1507.04888, 2015.
+- B. D. Ziebart, A. Maas, J. A. Bagnell and A. K. Dey. *Maximum entropy inverse reinforcement
+  learning.* AAAI, 2008.
+- B. D. Ziebart, J. A. Bagnell and A. K. Dey. *Modeling interaction via the principle of maximum
+  causal entropy.* ICML, 2010.
