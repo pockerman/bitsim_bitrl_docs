@@ -373,23 +373,53 @@ Three more checks are worth running:
 
 ## In bitrl {#bitrl_irl_in_bitrl}
 
-Inverse RL comes to bitrl in steps, each with a documented example. This section lists what each step
-adds and will link to its classes and examples as they are merged.
+bitrl implements the methods of this guide in `bitrl/rl/irl/` and `bitrl/envs/irl/`, each with a
+documented example. The examples build on each other, and each states what its method got right
+and what it did not.
 
-1. **Foundations:** a type for expert demonstrations that records them from any policy and saves and
-   loads them as CSV; a linear reward over state features; a wrapper that replaces an environment's
-   reward with a learned one; a small grid world with known dynamics and features of every cell.
-2. **Behaviour cloning**, the baseline, with an example of where compounding errors take it.
-3. **Apprenticeship learning**, the projection version, solving each reward with
-   \ref bitrl::rl::algos::dp::ValueIteration "ValueIteration".
-4. **Maximum-entropy IRL**, with soft value iteration and visitation counts, measured by EVD and by
-   transfer to a changed grid.
-5. **Deep maximum-entropy IRL**, with a reward network in libtorch, on a grid whose reward a linear
-   model cannot express.
-6. **GAIL**, with bitrl's PPO as the learner, on CartPole.
-7. **AIRL**, and a robot task: learn the reward of the warehouse robot
-   (\ref bitrl::envs::pomdp::WarehouseRobot "WarehouseRobot") from the demonstrations of a scripted
-   controller, then train PPO on it.
+1. **Foundations.** \ref bitrl::rl::irl::Demonstrations "Demonstrations", recorded from any policy
+   with \ref bitrl::rl::irl::record_demonstrations "record_demonstrations" and saved and loaded as
+   CSV; \ref bitrl::rl::irl::LinearReward "LinearReward" and the
+   \ref bitrl::rl::irl::feature_expectations "feature_expectations" of demonstrations;
+   \ref bitrl::envs::irl::LearnedReward "LearnedReward", which replaces an environment's reward with
+   a learned one; and \ref bitrl::envs::irl::FeatureGridWorld "FeatureGridWorld", a grid of terrain
+   with known dynamics and a reward made of the features of its cells. Example:
+   \ref bitrl_example_expert_demonstrations.
+2. **Behaviour cloning**, with a table,
+   \ref bitrl::rl::irl::TabularBehaviourCloning "TabularBehaviourCloning", and with a network,
+   \ref bitrl::rl::irl::BehaviourCloning "BehaviourCloning", and the expert's labels for DAgger,
+   \ref bitrl::rl::irl::record_expert_labels "record_expert_labels". Example:
+   \ref bitrl_example_behaviour_cloning, on the grid and on CartPole: the clone does well where the
+   expert went and poorly from starts it never saw, and DAgger closes the gap.
+3. **Apprenticeship learning** by the projection method,
+   \ref bitrl::rl::irl::ApprenticeshipLearning "ApprenticeshipLearning", which solves each reward with
+   \ref bitrl::rl::algos::dp::ValueIteration "ValueIteration" and computes the feature expectations of
+   a policy exactly with \ref bitrl::rl::irl::expected_visits "expected_visits". Example:
+   \ref bitrl_example_apprenticeship_learning, which finds a policy within about 0.12 of the
+   expert's return, from the expert's starts and from starts it never used, with weights that are
+   not the reward.
+4. **Maximum-entropy IRL**, \ref bitrl::rl::irl::MaxEntIRL "MaxEntIRL", in its causal and discounted
+   form, with \ref bitrl::rl::irl::soft_value_iteration "soft_value_iteration", and the expected
+   value difference, \ref bitrl::rl::irl::expected_value_difference "expected_value_difference".
+   Example: \ref bitrl_example_max_entropy_irl. The reward it recovers is almost as good as the
+   true one on its own grid, and transfers poorly to a new grid, because the demonstrations never
+   show the expert choosing between grass and water.
+5. **Deep maximum-entropy IRL**, \ref bitrl::rl::irl::DeepMaxEntIRL "DeepMaxEntIRL", with a reward
+   network in libtorch. Example: \ref bitrl_example_deep_max_entropy_irl, on a grid with marshes,
+   whose reward no weighted sum of the features can express: the network's reward transfers with
+   half the loss of a linear one.
+6. **GAIL**, \ref bitrl::rl::irl::GAILDiscriminator "GAILDiscriminator" and
+   \ref bitrl::rl::irl::GAILReward "GAILReward", with bitrl's PPO as the learner, unchanged. Example:
+   \ref bitrl_example_gail_cartpole. From one demonstration, GAIL learns CartPole faster than PPO on
+   the true reward, helped by its always-positive reward; with the logit of the discriminator as the
+   reward, which can be negative, the policy learns to drop the pole.
+7. **AIRL**, \ref bitrl::rl::irl::AIRLDiscriminator "AIRLDiscriminator" and
+   \ref bitrl::rl::irl::AIRLReward "AIRLReward", which recovers a reward of the state. Example:
+   \ref bitrl_example_airl_warehouse, the reward of the warehouse robot
+   (\ref bitrl::envs::pomdp::WarehouseRobot "WarehouseRobot") recovered from the demonstrations of a
+   scripted controller, and a fresh PPO agent trained on it. AIRL's own policy reaches the goal from
+   62 starts in 100. The recovered reward marks where the expert went more than what it wanted, and
+   the agent trained on it reaches the goal from 19.
 
 ## References
 
