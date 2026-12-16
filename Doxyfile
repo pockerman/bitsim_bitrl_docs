@@ -970,8 +970,26 @@ EXCLUDE_SYMLINKS       = NO
 # Note that the wildcards are matched against the file with absolute path, so to
 # exclude all test directories for example use the pattern */test/*
 
+# The examples are in INPUT only for their pages (*.md). Their code is not part
+# of the API: without these patterns its namespaces, classes and functions
+# would be listed with the libraries'. The pages still show the code, through
+# EXAMPLE_PATH. */doc/logo/* is the script that draws the logos.
+
 EXCLUDE_PATTERNS       = */test/* \
-                         */src/bitsim/extern/* 
+                         */src/bitsim/extern/* \
+                         */examples/*.c \
+                         */examples/*.cc \
+                         */examples/*.cpp \
+                         */examples/*.cxx \
+                         */examples/*.h \
+                         */examples/*.hh \
+                         */examples/*.hpp \
+                         */examples/*.hxx \
+                         */examples/*.inl \
+                         */examples/*.ipp \
+                         */examples/*.py \
+                         */examples/*.pyw \
+                         */doc/logo/*
 
 # The EXCLUDE_SYMBOLS tag can be used to specify one or more symbol names
 # (namespaces, classes, functions, etc.) that should be excluded from the
