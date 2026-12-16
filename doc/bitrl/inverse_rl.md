@@ -177,9 +177,12 @@ grows, more states get a reward of zero, until at some value the reward is zero 
 Russell take \f$\lambda\f$ just below that value.
 
 The result answers a narrow question: which reward makes this exact policy optimal by the widest
-margin. It is usually spiky, a large reward on a few states, the goal among them, and zero elsewhere.
-That is enough to make the policy optimal on this MDP, but it says little about why the expert
-prefers one state to another, so it tends to carry over poorly to a changed environment. The method
+margin. With the penalty it is sparse, zero in many states and large where the policy's choices
+turn on it, the goal among them; without it, the margins of some states are traded down to zero to
+raise others', and those states are left with ties. A reward that explains the expert is not always
+one whose best policy behaves like it. And since it is a reward of the states of this MDP, it says
+little about why the expert prefers one state to another, so a reward of a state cannot be taken to
+a changed environment at all; one made of features can. The method
 also needs the whole policy, not demonstrations. Ng and Russell give two extensions, a reward linear
 in features with the constraints sampled over states, and a version that needs only sampled
 trajectories and compares the expert with a growing set of policies. The second became apprenticeship
@@ -396,7 +399,9 @@ L(\theta) = -\sum_{(\tau^1, \tau^2, y)} \Bigl[ y \log P(\tau^1 \succ \tau^2)
 This is logistic regression on the difference of two returns. It needs no dynamics and no optimal
 behaviour, only labels, and it fixes the scale of the reward that IRL leaves open: the reward is as
 large as the labels are consistent. A constant added to the reward cancels between two trajectories
-of the same length, so comparisons are made between segments of equal length.
+of the same length, which is why comparisons are usually made between segments of equal length; in
+a task that ends, that leaves free the one number that says whether ending is good, and a segment
+that stops where its episode ended is what teaches it.
 
 There are two ways to get the comparisons:
 
@@ -480,9 +485,12 @@ Three more checks are worth running:
   methods, whose reward has a fixed sign. Kostrikov et al. (2019) fix it by treating the end of an
   episode as an absorbing state with a learned reward of its own. The expert must then say which of
   its demonstrations ended and which were only cut short.
-- **Comparisons.** Compare segments of equal length, so that a constant in the reward cancels, and
-  short enough that one of them is clearly better. A reward fitted to comparisons has an arbitrary
-  offset and a scale set by the labels; normalise it before RL uses it.
+- **Comparisons.** Compare segments short enough that one of them is clearly better. Between
+  segments of the same length a constant in the reward cancels, so they leave its offset free; in a
+  task without an end that does no harm, but in one that ends, at a goal or a fall, the offset
+  decides whether ending is worth more than going on. Let a segment stop where its episode ended,
+  so that the comparisons teach the offset too, and when normalising the reward for RL, scale it
+  but do not centre it.
 - **The discriminator.** A discriminator that learns too fast gives the policy rewards that barely
   change. Take few discriminator steps per policy update, and use a gradient penalty or label
   smoothing.
@@ -509,14 +517,23 @@ and what it did not.
    \ref bitrl::rl::irl::record_expert_labels "record_expert_labels". Example:
    \ref bitrl_example_behaviour_cloning, on the grid and on CartPole: the clone does well where the
    expert went and poorly from starts it never saw, and DAgger closes the gap.
-3. **Apprenticeship learning** by the projection method,
+3. **Linear programming IRL**, \ref bitrl::rl::irl::LinearProgrammingIRL "LinearProgrammingIRL",
+   with a reward a state or a reward made of features, solved by
+   \ref bitrl::maths::optim::solve_linear_program "solve_linear_program", a simplex method: bitsim's
+   ADMM solver was too inexact to tell which rewards the penalty makes zero. Example:
+   \ref bitrl_example_linear_programming_irl. Without the penalty, the reward explains the expert's
+   action uniquely in 60 of 79 cells, and its best policy loses more than a reward of the goal alone;
+   just below the penalty at which the reward vanishes it has 45 nonzero cells and loses 0.022. With
+   the four features it loses 0.016 on its grid and 0.015 on a new one, with the expert's whole
+   policy rather than demonstrations.
+4. **Apprenticeship learning** by the projection method,
    \ref bitrl::rl::irl::ApprenticeshipLearning "ApprenticeshipLearning", which solves each reward with
    \ref bitrl::rl::algos::dp::ValueIteration "ValueIteration" and computes the feature expectations of
    a policy exactly with \ref bitrl::rl::irl::expected_visits "expected_visits". Example:
    \ref bitrl_example_apprenticeship_learning, which finds a policy within about 0.12 of the
    expert's return, from the expert's starts and from starts it never used, with weights that are
    not the reward.
-4. **Maximum-entropy IRL**, \ref bitrl::rl::irl::MaxEntIRL "MaxEntIRL", in its causal and discounted
+5. **Maximum-entropy IRL**, \ref bitrl::rl::irl::MaxEntIRL "MaxEntIRL", in its causal and discounted
    form, with \ref bitrl::rl::irl::soft_value_iteration "soft_value_iteration", and the expected
    value difference, \ref bitrl::rl::irl::expected_value_difference "expected_value_difference".
    Example: \ref bitrl_example_max_entropy_irl. The reward it recovers is almost as good as the
@@ -525,13 +542,13 @@ and what it did not.
    \ref bitrl::rl::irl::start_distribution "start_distribution", and with a standard normal prior,
    `l2` in \ref bitrl::rl::irl::MaxEntIRLConfig "MaxEntIRLConfig", the fit converges, to about the
    same reward.
-5. **Deep maximum-entropy IRL**, \ref bitrl::rl::irl::DeepMaxEntIRL "DeepMaxEntIRL", with a reward
+6. **Deep maximum-entropy IRL**, \ref bitrl::rl::irl::DeepMaxEntIRL "DeepMaxEntIRL", with a reward
    network in libtorch. Example: \ref bitrl_example_deep_max_entropy_irl, on a grid with marshes,
    whose reward no weighted sum of the features can express: the network's reward transfers with
    half the loss of a linear one. A prior on the rewards, `reward_l2` in
    \ref bitrl::rl::irl::DeepMaxEntIRLConfig "DeepMaxEntIRLConfig", makes the fit converge, but
    the network's reward then transfers worse, with twice the loss.
-6. **GAIL**, \ref bitrl::rl::irl::GAILDiscriminator "GAILDiscriminator" and
+7. **GAIL**, \ref bitrl::rl::irl::GAILDiscriminator "GAILDiscriminator" and
    \ref bitrl::rl::irl::GAILReward "GAILReward", with bitrl's PPO as the learner, unchanged. Example:
    \ref bitrl_example_gail_cartpole. From one demonstration, GAIL learns CartPole faster than PPO on
    the true reward, helped by its always-positive reward; with the logit of the discriminator as the
@@ -540,7 +557,7 @@ and what it did not.
    \ref bitrl::rl::irl::GAILDiscriminatorConfig "GAILDiscriminatorConfig". On the logit it helps, but
    late and only partly: the policy still drops the pole for 400 episodes, then keeps it up for about
    87 steps of 500.
-7. **AIRL**, \ref bitrl::rl::irl::AIRLDiscriminator "AIRLDiscriminator" and
+8. **AIRL**, \ref bitrl::rl::irl::AIRLDiscriminator "AIRLDiscriminator" and
    \ref bitrl::rl::irl::AIRLReward "AIRLReward", which recovers a reward of the state. Example:
    \ref bitrl_example_airl_warehouse, the reward of the warehouse robot
    (\ref bitrl::envs::pomdp::WarehouseRobot "WarehouseRobot") recovered from the demonstrations of a
@@ -548,7 +565,23 @@ and what it did not.
    62 starts in 100. The shaping \f$h\f$ learns the expert's value, and a PPO agent trained on
    \f$g\f$ with that shaping reaches the goal from 45. On \f$g\f$ alone, like on the warehouse's
    reward without its shaping, PPO never reaches it: the reward is too sparse. The example's
-   discriminator lets \f$g\f$ and \f$h\f$ read different parts of the state.
+   discriminator lets \f$g\f$ and \f$h\f$ read different parts of the state. Example:
+   \ref bitrl_example_airl_transfer, Fu et al.'s moved wall on the grid, with the walls of
+   \ref bitrl::envs::irl::FeatureGridWorld "FeatureGridWorld": planned on in the maze with its gap
+   moved, \f$g\f$'s best policy loses 0.18, where the expert's own policy, taken over as it is,
+   loses 1.43. Maximum-entropy IRL on the same demonstrations does exactly as well: with the
+   dynamics known, AIRL has no edge.
+9. **Learning from preferences**, \ref bitrl::rl::irl::PreferenceReward "PreferenceReward", the
+   Bradley-Terry model, with \ref bitrl::rl::irl::ranked_pairs "ranked_pairs" for T-REX,
+   \ref bitrl::rl::irl::noisy_demonstrations "noisy_demonstrations" for D-REX, and
+   \ref bitrl::rl::irl::PreferenceEnsemble "PreferenceEnsemble" to choose the comparisons to ask
+   about. Segments are cut where their episode ends, so that the comparisons can say whether ending
+   is worth more than going on. Examples: \ref bitrl_example_ranked_demonstrations, where D-REX's
+   reward does far better than every demonstration it learned from, losing 0.026 against the best
+   demonstrator's 0.51, and T-REX's makes road positive, so its best policy never reaches the goal;
+   and \ref bitrl_example_preferences_cartpole, where PPO learns from 1200 comparisons of a labeller
+   who wants the cart near the centre, and keeps it there nearly as well as PPO on the labeller's
+   hidden reward itself.
 
 ## References
 
