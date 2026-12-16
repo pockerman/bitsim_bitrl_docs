@@ -364,6 +364,15 @@ Three more checks are worth running:
   demonstrations from varied start states teaches more than many from the same one.
 - **Horizon.** Maximum-entropy IRL compares counts over the horizon it is given. Match it to the length
   of the demonstrations, or use discounting on both sides of the gradient.
+- **Starts.** Start the forward pass where the demonstrations started, \f$\rho_0\f$ estimated from
+  them, as Ziebart et al. (2008) do, not from the environment's own start distribution. A draw of
+  demonstrations that happened to start near the goal otherwise reaches it more often than any policy
+  can, and no reward matches it.
+- **A prior.** Even with the right starts, an optimal, deterministic expert's counts lie on the edge
+  of what policies can reach, which a soft policy reaches only as the weights go to infinity: without
+  a prior the objective has no maximum and the weights grow for ever. A Gaussian prior on the weights,
+  an L2 penalty of about \f$1/m\f$ for \f$m\f$ demonstrations, gives it one. It makes the fit
+  converge; it does not make the reward better, and on a flexible reward it can make it worse.
 - **Episodes that end.** When an episode ends, at a goal or in a crash, the policy stops collecting
   reward. A learned reward that is positive everywhere makes the agent avoid ending episodes, and one
   that is negative everywhere makes it end them as soon as it can. This is easy to miss in adversarial
@@ -408,11 +417,16 @@ and what it did not.
    value difference, \ref bitrl::rl::irl::expected_value_difference "expected_value_difference".
    Example: \ref bitrl_example_max_entropy_irl. The reward it recovers is almost as good as the
    true one on its own grid, and transfers poorly to a new grid, because the demonstrations never
-   show the expert choosing between grass and water.
+   show the expert choosing between grass and water. From the demonstrations' starts,
+   \ref bitrl::rl::irl::start_distribution "start_distribution", and with a standard normal prior,
+   `l2` in \ref bitrl::rl::irl::MaxEntIRLConfig "MaxEntIRLConfig", the fit converges, to about the
+   same reward.
 5. **Deep maximum-entropy IRL**, \ref bitrl::rl::irl::DeepMaxEntIRL "DeepMaxEntIRL", with a reward
    network in libtorch. Example: \ref bitrl_example_deep_max_entropy_irl, on a grid with marshes,
    whose reward no weighted sum of the features can express: the network's reward transfers with
-   half the loss of a linear one.
+   half the loss of a linear one. A prior on the rewards, `reward_l2` in
+   \ref bitrl::rl::irl::DeepMaxEntIRLConfig "DeepMaxEntIRLConfig", makes the fit converge, but
+   the network's reward then transfers worse, with twice the loss.
 6. **GAIL**, \ref bitrl::rl::irl::GAILDiscriminator "GAILDiscriminator" and
    \ref bitrl::rl::irl::GAILReward "GAILReward", with bitrl's PPO as the learner, unchanged. Example:
    \ref bitrl_example_gail_cartpole. From one demonstration, GAIL learns CartPole faster than PPO on
