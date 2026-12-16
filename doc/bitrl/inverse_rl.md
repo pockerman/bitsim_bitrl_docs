@@ -368,7 +368,8 @@ Three more checks are worth running:
   reward. A learned reward that is positive everywhere makes the agent avoid ending episodes, and one
   that is negative everywhere makes it end them as soon as it can. This is easy to miss in adversarial
   methods, whose reward has a fixed sign. Kostrikov et al. (2019) fix it by treating the end of an
-  episode as an absorbing state with a learned reward of its own.
+  episode as an absorbing state with a learned reward of its own. The expert must then say which of
+  its demonstrations ended and which were only cut short.
 - **The discriminator.** A discriminator that learns too fast gives the policy rewards that barely
   change. Take few discriminator steps per policy update, and use a gradient penalty or label
   smoothing.
@@ -416,7 +417,11 @@ and what it did not.
    \ref bitrl::rl::irl::GAILReward "GAILReward", with bitrl's PPO as the learner, unchanged. Example:
    \ref bitrl_example_gail_cartpole. From one demonstration, GAIL learns CartPole faster than PPO on
    the true reward, helped by its always-positive reward; with the logit of the discriminator as the
-   reward, which can be negative, the policy learns to drop the pole.
+   reward, which can be negative, the policy learns to drop the pole. The discriminator can also
+   learn the absorbing state of Kostrikov et al. (2019), with `absorbing` in
+   \ref bitrl::rl::irl::GAILDiscriminatorConfig "GAILDiscriminatorConfig". On the logit it helps, but
+   late and only partly: the policy still drops the pole for 400 episodes, then keeps it up for about
+   87 steps of 500.
 7. **AIRL**, \ref bitrl::rl::irl::AIRLDiscriminator "AIRLDiscriminator" and
    \ref bitrl::rl::irl::AIRLReward "AIRLReward", which recovers a reward of the state. Example:
    \ref bitrl_example_airl_warehouse, the reward of the warehouse robot
