@@ -22,18 +22,20 @@ to measure what they recover. The methods are the ones bitrl implements; \ref bi
 
 ## Imitation and inverse RL
 
-Learning from demonstrations comes in three families:
+Learning from demonstrations, or from judgements of behaviour, comes in four families:
 
 | Family | Learns | Needs the dynamics | Main methods |
 | ------ | ------ | ------------------ | ------------ |
 | behaviour cloning | a policy, by supervised learning on the expert's state-action pairs | no | behaviour cloning, DAgger |
-| inverse RL | a reward, then a policy trained on it | most methods solve the environment many times, so they need a model or a simulator | apprenticeship learning, maximum-margin planning, maximum-entropy IRL, deep maximum-entropy IRL |
+| inverse RL | a reward, then a policy trained on it | most methods solve the environment many times, so they need a model or a simulator | linear programming IRL, apprenticeship learning, maximum-margin planning, maximum-entropy IRL, deep maximum-entropy IRL |
 | adversarial imitation | a policy, and in AIRL also a reward, by playing a policy against a classifier | no, they only sample the environment | GAIL, AIRL |
+| learning from preferences | a reward, from comparisons or rankings of behaviour rather than an expert's demonstrations | no, the comparisons are of trajectories already recorded or sampled | T-REX, D-REX, learning from human preferences |
 
 Behaviour cloning is the simplest and needs no environment at all, but it cannot recover from its own
 mistakes. Inverse RL gives a reward that can be reused, at the cost of solving the environment again
 and again. Adversarial methods sample the environment instead of solving it, so they scale to large
-and continuous problems.
+and continuous problems. Learning from preferences asks for less than a demonstration: only which of
+two pieces of behaviour is better. Its reward can then lead to behaviour better than any it was shown.
 
 ## The problem
 
@@ -50,7 +52,7 @@ What we see is \f$m\f$ demonstrations, the trajectories
 IRL looks for a reward \f$R\f$ under which \f$\pi_E\f$ is optimal, or close to it, and usually also for a
 policy that is good under that reward.
 
-### Why the problem is ill-posed
+### Why the problem is ill-posed {#bitrl_irl_ill_posed}
 
 Many rewards explain the same behaviour, and some of them explain every behaviour:
 
@@ -140,6 +142,48 @@ learner trained on the states it visits itself can bring that down to about \f$O
 Bagnell, 2011) fixes this by asking the expert to label the states the learner visits, which needs
 an expert that can be queried. Behaviour cloning is still the baseline every other method should
 beat.
+
+## Linear programming IRL
+
+Ng and Russell (2000) turn the condition of \ref bitrl_irl_ill_posed "the set of rewards" into the
+first IRL algorithm. They assume a finite MDP with known dynamics and the expert's whole policy, an
+action \f$a_1(s)\f$ for every state, so that \f$P_{a_1}\f$ is the transition matrix of the expert's
+actions. Among the rewards for which that policy is optimal, they choose the one under which it beats
+the next best action by the most, summed over the states, with a penalty that prefers simple rewards:
+
+\f[
+\max_{R}\; \sum_{s \in \mathcal{S}} \min_{a \ne a_1(s)}
+\Bigl[ (P_{a_1}(s) - P_a(s)) (I - \gamma P_{a_1})^{-1} R \Bigr]
+- \lambda \lVert R \rVert_1
+\f]
+
+subject to the condition for every action, \f$(P_{a_1} - P_a)(I - \gamma P_{a_1})^{-1} R \succeq 0\f$,
+and \f$|R(s)| \le R_{\max}\f$. Here \f$P_a(s)\f$ is the row of state \f$s\f$. With one variable
+\f$t_s\f$ for the minimum in each state and one \f$u_s \ge |R(s)|\f$ for the penalty, it is a linear
+program in \f$3|\mathcal{S}|\f$ variables:
+
+\f[
+\max_{R, t, u}\; \sum_s t_s - \lambda \sum_s u_s
+\quad\text{s.t.}\quad
+t_s \le \bigl[(P_{a_1}(s) - P_a(s))(I - \gamma P_{a_1})^{-1} R\bigr],\;
+0 \le \bigl[(P_{a_1}(s) - P_a(s))(I - \gamma P_{a_1})^{-1} R\bigr],\;
+-u_s \le R(s) \le u_s,\;
+|R(s)| \le R_{\max}
+\f]
+
+for every state \f$s\f$ and every action \f$a \ne a_1(s)\f$. The margin rules out \f$R = 0\f$, and
+\f$R_{\max}\f$ fixes the scale. The penalty weight \f$\lambda\f$ trades the margin for simplicity: as it
+grows, more states get a reward of zero, until at some value the reward is zero everywhere. Ng and
+Russell take \f$\lambda\f$ just below that value.
+
+The result answers a narrow question: which reward makes this exact policy optimal by the widest
+margin. It is usually spiky, a large reward on a few states, the goal among them, and zero elsewhere.
+That is enough to make the policy optimal on this MDP, but it says little about why the expert
+prefers one state to another, so it tends to carry over poorly to a changed environment. The method
+also needs the whole policy, not demonstrations. Ng and Russell give two extensions, a reward linear
+in features with the constraints sampled over states, and a version that needs only sampled
+trajectories and compares the expert with a growing set of policies. The second became apprenticeship
+learning.
 
 ## Apprenticeship learning
 
@@ -311,6 +355,13 @@ optimal value function up to a constant. Because \f$g\f$ is free of shaping, whi
 dynamics, it can be optimised again after the dynamics change. That is the transfer that GAIL's
 discriminator cannot give.
 
+Fu et al. show it by learning in one environment and training a fresh policy on the recovered reward
+in another: a maze whose wall moves, so that the way round it changes, and a four-legged robot whose
+front legs no longer work. A policy trained on GAIL's discriminator, or on an AIRL reward that also
+reads the action, fails after the change; one trained on AIRL's \f$g(s)\f$ adapts. Where the
+dynamics are known, the cleanest test of this is to plan on the recovered reward in the changed
+environment and measure the expected value difference there.
+
 Since \f$h\f$ becomes the value, it must see every part of the state the value depends on, even
 when \f$g\f$ needs less. A robot's reward may depend only on its position, but its value depends on
 its heading too, because turning takes steps.
@@ -318,6 +369,53 @@ its heading too, because turning takes steps.
 Guided cost learning (Finn, Levine and Abbeel, 2016) is the sampling form of maximum-entropy IRL that
 AIRL grew from, and Finn, Christiano, Abbeel and Levine (2016) show how it relates to generative
 adversarial networks.
+
+## Learning from preferences
+
+The methods above learn from an expert's demonstrations and can at best match the expert. Often
+there is no expert to copy, only someone who can tell which of two pieces of behaviour is better, or
+demonstrations of mixed quality that can be ranked. Learning from preferences learns a reward from
+such comparisons. Its model is that of Bradley and Terry (1952): the probability that trajectory
+\f$\tau^1\f$ is preferred to \f$\tau^2\f$ grows with the difference between their returns under the
+reward \f$R_\theta\f$,
+
+\f[
+P(\tau^1 \succ \tau^2)
+= \frac{\exp \sum_{s \in \tau^1} R_\theta(s)}
+       {\exp \sum_{s \in \tau^1} R_\theta(s) + \exp \sum_{s \in \tau^2} R_\theta(s)},
+\f]
+
+and \f$\theta\f$ is fitted by minimising the cross-entropy between that probability and the labels,
+\f$y = 1\f$ when \f$\tau^1\f$ was preferred, \f$y = 0\f$ when \f$\tau^2\f$ was and \f$\tfrac12\f$ for a tie:
+
+\f[
+L(\theta) = -\sum_{(\tau^1, \tau^2, y)} \Bigl[ y \log P(\tau^1 \succ \tau^2)
++ (1 - y) \log P(\tau^2 \succ \tau^1) \Bigr].
+\f]
+
+This is logistic regression on the difference of two returns. It needs no dynamics and no optimal
+behaviour, only labels, and it fixes the scale of the reward that IRL leaves open: the reward is as
+large as the labels are consistent. A constant added to the reward cancels between two trajectories
+of the same length, so comparisons are made between segments of equal length.
+
+There are two ways to get the comparisons:
+
+- **While the policy learns.** Christiano et al. (2017) train a policy by RL on \f$R_\theta\f$, show a
+  person pairs of short segments of its own rollouts, add the answers to the data and fit
+  \f$R_\theta\f$ again, in a loop. The comparisons follow the policy, so they cover the states it
+  reaches. An ensemble of reward models chooses the pairs it disagrees on most, and the reward is
+  normalised before RL sees it. The reward model of RL from human feedback for language models
+  (Ouyang et al., 2022) is trained the same way.
+- **From ranked demonstrations.** T-REX (Brown, Goo, Nagarajan and Niekum, 2019) takes demonstrations
+  ranked from worst to best, draws pairs of segments from them, the segment of the better
+  demonstration labelled as preferred, and fits \f$R_\theta\f$ once, offline. The reward says what
+  improves from one demonstration to the next, so a policy trained on it can do better than the best
+  demonstration. D-REX (Brown, Goo and Niekum, 2019) makes the ranking itself: it clones the
+  demonstrations and adds more and more noise to the clone's actions, and ranks the noisier rollouts
+  lower.
+
+Labels are cheap in a benchmark: a synthetic labeller compares the true returns of the two segments,
+which also measures how many labels a method needs.
 
 ## Measuring a recovered reward
 
@@ -354,6 +452,9 @@ Three more checks are worth running:
 | as above, but the reward is a nonlinear function of the features | deep maximum-entropy IRL |
 | large or continuous environment, a simulator, only a policy needed | GAIL |
 | large or continuous environment, a simulator, and the reward must carry over to changed dynamics | AIRL |
+| no expert to copy, but behaviour of mixed quality that can be ranked | T-REX, or D-REX if nobody ranks it |
+| someone who can compare behaviour while the policy learns | learning from human preferences (Christiano et al.) |
+| small environment with known dynamics and the expert's whole policy, to see which rewards explain it | linear programming IRL |
 
 ## In practice
 
@@ -379,6 +480,9 @@ Three more checks are worth running:
   methods, whose reward has a fixed sign. Kostrikov et al. (2019) fix it by treating the end of an
   episode as an absorbing state with a learned reward of its own. The expert must then say which of
   its demonstrations ended and which were only cut short.
+- **Comparisons.** Compare segments of equal length, so that a constant in the reward cancels, and
+  short enough that one of them is clearly better. A reward fitted to comparisons has an arbitrary
+  offset and a scale set by the labels; normalise it before RL uses it.
 - **The discriminator.** A discriminator that learns too fast gives the policy rewards that barely
   change. Take few discriminator steps per policy update, and use a gradient penalty or label
   smoothing.
@@ -451,6 +555,14 @@ and what it did not.
 - P. Abbeel and A. Y. Ng. *Apprenticeship learning via inverse reinforcement learning.* ICML, 2004.
 - S. Arora and P. Doshi. *A survey of inverse reinforcement learning: challenges, methods and
   progress.* Artificial Intelligence 297, 2021.
+- R. A. Bradley and M. E. Terry. *Rank analysis of incomplete block designs: I. The method of paired
+  comparisons.* Biometrika 39, 1952.
+- D. S. Brown, W. Goo, P. Nagarajan and S. Niekum. *Extrapolating beyond suboptimal demonstrations via
+  inverse reinforcement learning from observations.* ICML, 2019.
+- D. S. Brown, W. Goo and S. Niekum. *Better-than-demonstrator imitation learning via
+  automatically-ranked demonstrations.* CoRL, 2019.
+- P. F. Christiano, J. Leike, T. B. Brown, M. Martic, S. Legg and D. Amodei. *Deep reinforcement
+  learning from human preferences.* NeurIPS, 2017.
 - C. Finn, P. Christiano, P. Abbeel and S. Levine. *A connection between generative adversarial
   networks, inverse reinforcement learning, and energy-based models.* NeurIPS workshop on adversarial
   training, 2016.
@@ -468,6 +580,8 @@ and what it did not.
 - A. Y. Ng, D. Harada and S. Russell. *Policy invariance under reward transformations: theory and
   application to reward shaping.* ICML, 1999.
 - A. Y. Ng and S. Russell. *Algorithms for inverse reinforcement learning.* ICML, 2000.
+- L. Ouyang et al. *Training language models to follow instructions with human feedback.* NeurIPS,
+  2022.
 - D. A. Pomerleau. *ALVINN: an autonomous land vehicle in a neural network.* NeurIPS, 1989.
 - N. Ratliff, J. A. Bagnell and M. Zinkevich. *Maximum margin planning.* ICML, 2006.
 - S. Ross and J. A. Bagnell. *Efficient reductions for imitation learning.* AISTATS, 2010.
