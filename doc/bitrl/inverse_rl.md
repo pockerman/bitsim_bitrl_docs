@@ -311,6 +311,10 @@ optimal value function up to a constant. Because \f$g\f$ is free of shaping, whi
 dynamics, it can be optimised again after the dynamics change. That is the transfer that GAIL's
 discriminator cannot give.
 
+Since \f$h\f$ becomes the value, it must see every part of the state the value depends on, even
+when \f$g\f$ needs less. A robot's reward may depend only on its position, but its value depends on
+its heading too, because turning takes steps.
+
 Guided cost learning (Finn, Levine and Abbeel, 2016) is the sampling form of maximum-entropy IRL that
 AIRL grew from, and Finn, Christiano, Abbeel and Levine (2016) show how it relates to generative
 adversarial networks.
@@ -417,9 +421,11 @@ and what it did not.
    \ref bitrl::rl::irl::AIRLReward "AIRLReward", which recovers a reward of the state. Example:
    \ref bitrl_example_airl_warehouse, the reward of the warehouse robot
    (\ref bitrl::envs::pomdp::WarehouseRobot "WarehouseRobot") recovered from the demonstrations of a
-   scripted controller, and a fresh PPO agent trained on it. AIRL's own policy reaches the goal from
-   62 starts in 100. The recovered reward marks where the expert went more than what it wanted, and
-   the agent trained on it reaches the goal from 19.
+   scripted controller, and fresh PPO agents trained on it. AIRL's own policy reaches the goal from
+   62 starts in 100. The shaping \f$h\f$ learns the expert's value, and a PPO agent trained on
+   \f$g\f$ with that shaping reaches the goal from 45. On \f$g\f$ alone, like on the warehouse's
+   reward without its shaping, PPO never reaches it: the reward is too sparse. The example's
+   discriminator lets \f$g\f$ and \f$h\f$ read different parts of the state.
 
 ## References
 
