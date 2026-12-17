@@ -24,6 +24,7 @@
       <tab type="user" visible="yes" url="@ref bitsim_examples_cosim" title="13. Co-simulation"/>
       <tab type="user" visible="yes" url="@ref bitsim_examples_course" title="The robotics course"/>
     </tab>
+    <tab type="user" visible="yes" url="@ref bitsim_architecture" title="Architecture"/>
     <tab type="user" visible="yes" url="@ref bitsim_sensors_guide" title="Sensors"/>
     <tab type="user" visible="yes" url="@ref bitsim_actuators_guide" title="Actuators"/>
     <tab type="user" visible="yes" url="@ref bitsim_robots_guide" title="Robots"/>
