@@ -21,6 +21,7 @@ C++ API of PyTorch. The source is on <a href="https://github.com/pockerman/bitrl
 | Monte Carlo | first visit Monte Carlo, Monte Carlo tree search |
 | Temporal difference | SARSA, Q-learning, expected SARSA, double Q-learning |
 | Policy gradients | REINFORCE, with and without a baseline, A2C, PPO |
+| Board games | two-player games seen from the player to move, Connect2 and tic-tac-toe, solved exactly by minimax; Monte Carlo tree search with AlphaZero's PUCT rule; AlphaZero, which learns a game by playing itself. See \ref bitrl_alphazero_guide |
 | Policies | epsilon-greedy with decay, soft-max, greedy and uniform tabular policies |
 | Tools | experience replay buffers, trainers, policies saved to and loaded from files, Tensorboard logging, PyTorch distributions and optimizers |
 | Parallel and distributed | many copies of an environment, PPO from several episodes at once, every agent in a process of its own, PPO over several processes or machines. See \ref bitrl_parallel_guide |
