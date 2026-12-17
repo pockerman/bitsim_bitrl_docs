@@ -229,18 +229,40 @@ root's \f$Q\f$ instead of \f$z\f$, or a mix of the two, which is less noisy but 
 
 ## In bitrl {#bitrl_alphazero_in_bitrl}
 
-AlphaZero comes to bitrl in steps, each with a documented example. This section lists what each step
-adds and will link to its classes and examples as they are merged.
+bitrl implements AlphaZero in `bitrl/envs/board_games/` and `bitrl/rl/games/`, in three steps, each
+with a documented example in the "Board games" section of the examples. The examples build on each
+other, and each states what worked and what did not.
 
-1. **Two-player games:** an interface for a two-player game seen from the player to move (legal moves,
-   playing a move, the outcome); \ref bitrl::envs::connect2::Connect2 "Connect2", of
-   \ref bitrl_example_connect2, on that interface; tic-tac-toe; and an exact minimax player for both.
-2. **PUCT search:** MCTS with priors and values from an evaluator, with root noise and temperature.
-   With uniform priors and rollouts it is plain MCTS; an example compares it with minimax at several
-   numbers of simulations.
-3. **AlphaZero:** a policy and value network in libtorch, self-play, a buffer of recent games,
-   training and an evaluation gate. Examples on Connect2, where it should learn perfect play, and on
-   tic-tac-toe, measured against random and minimax players and against every position.
+1. **Two-player games.** \ref bitrl::envs::board_games::two_player_game "two_player_game", the
+   interface of a game seen from the player to move: its legal moves, `play()`, whether it is over,
+   its outcome for the player to move, and a key for every position.
+   \ref bitrl::envs::board_games::MNKGame "MNKGame" is the m,n,k-game, with
+   \ref bitrl::envs::board_games::TicTacToe "TicTacToe" and
+   \ref bitrl::envs::board_games::Connect2Game "Connect2Game", which has the rules of
+   \ref bitrl::envs::connect2::Connect2 "Connect2". \ref bitrl::rl::games::Minimax "Minimax" solves
+   them exactly, and \ref bitrl::rl::games::MinimaxPlayer "MinimaxPlayer",
+   \ref bitrl::rl::games::RandomPlayer "RandomPlayer" and
+   \ref bitrl::rl::games::play_match "play_match" play them. Example:
+   \ref bitrl_example_minimax_games, where Connect2 is a win for the first player, who starts in the
+   middle, tic-tac-toe is a draw with 4,520 positions where the game goes on, and the perfect player
+   never loses.
+2. **PUCT search.** \ref bitrl::rl::games::PUCTSearch "PUCTSearch", with root noise, and
+   \ref bitrl::rl::games::visit_policy "visit_policy" for the temperature, takes its priors and values
+   from any \ref bitrl::rl::games::game_evaluator "game_evaluator";
+   \ref bitrl::rl::games::RolloutEvaluator "RolloutEvaluator", uniform priors and random rollouts,
+   makes it plain MCTS. Example: \ref bitrl_example_mcts_tic_tac_toe, from 2 to 1600 simulations a
+   move. Plain MCTS plays an optimal move in nearly every position at 1600 but still loses 5 games in
+   100 as the second player against minimax, while exact values play perfectly from 10 simulations.
+3. **AlphaZero.** \ref bitrl::rl::games::AlphaZero "AlphaZero", with a policy and value network in
+   libtorch, \ref bitrl::rl::games::PolicyValueNetImpl "PolicyValueNet",
+   \ref bitrl::rl::games::NetworkEvaluator "NetworkEvaluator" to search with it, self-play, a buffer
+   of recent positions and an optional gate. Its iterations run in bitrl's
+   \ref bitrl::rl::RLSerialAgentTrainer "RLSerialAgentTrainer", with the game's start as the
+   environment. Example: \ref bitrl_example_alphazero_games. Connect2 is learnt perfectly in 0.1 s
+   of training. In 20 s of tic-tac-toe the network alone goes from 55% to 85% optimal moves, and with
+   the search it never loses as the first player, but it still loses 20 games in 100 as the second
+   player against minimax: its values are poor in the positions its own games do not reach, and the
+   search with it is barely better than plain MCTS with the same simulations.
 
 ## References
 
