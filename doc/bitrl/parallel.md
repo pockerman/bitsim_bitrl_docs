@@ -24,7 +24,7 @@ Every level gives the same result on one thread as on many, to the last bit: the
 | several copies of an environment, stepped together | \ref bitrl::envs::ParallelEnvs "ParallelEnvs" | \ref bitrl_example_ppo_parallel_rollouts |
 | PPO from several episodes at once | \ref bitrl::rl::algos::pg::ParallelPPOSolver "ParallelPPOSolver" | \ref bitrl_example_ppo_parallel_rollouts |
 | several agents in one environment | \ref bitrl::envs::multi_agent::MultiAgentEnvBase "MultiAgentEnvBase", \ref bitrl::rl::multi_agent::MultiAgentTrainer "MultiAgentTrainer" | \ref bitrl_example_multi_agent_grid_world, \ref bitrl_example_multi_robot_navigation |
-| every agent in a process of its own | \ref bitrl::envs::multi_agent::DistributedAgentEnv "DistributedAgentEnv", \ref bitrl::rl::multi_agent::AgentTrainer "AgentTrainer" | \ref bitrl_example_distributed_independent_learners, \ref bitrl_example_distributed_robot_navigation |
+| every agent in a process of its own | \ref bitrl::envs::multi_agent::DistributedAgentEnv "DistributedAgentEnv", \ref bitrl::rl::multi_agent::MultiAgentTrainer "MultiAgentTrainer" | \ref bitrl_example_distributed_independent_learners, \ref bitrl_example_distributed_robot_navigation |
 | PPO over several processes or machines | \ref bitrl::rl::algos::pg::DistributedPPOSolver "DistributedPPOSolver", \ref bitrl::rl::distributed::TCPStoreCommunicator "TCPStoreCommunicator" | \ref bitrl_example_ppo_distributed |
 
 ## Many trainings at once
@@ -98,7 +98,12 @@ returns a \ref bitrl::envs::multi_agent::MultiAgentTimeStep "MultiAgentTimeStep"
 and a reward per agent. \ref bitrl::rl::multi_agent::MultiAgentTrainer "MultiAgentTrainer" trains a team
 in it, such as `IndependentQLearning`, a team of
 \ref bitrl::rl::multi_agent::QLearningAgent "QLearningAgent"s that each learn from their own
-observation.
+observation. It has the same interface as the single-agent
+\ref bitrl::rl::RLSerialAgentTrainer "RLSerialAgentTrainer": its settings are a
+\ref bitrl::rl::TrainerConfig "TrainerConfig", `train()` returns a
+\ref bitrl::rl::TrainingResult "TrainingResult" with a record of every episode, and it calls the same
+hooks of the learner, `actions_before_training_begins`, `actions_before_episode_begins`,
+`actions_after_episode_ends` and `actions_after_training_ends`, each only if the learner has it.
 
 ### Every agent in a process of its own
 
@@ -114,7 +119,8 @@ QLearningAgent learner(agent, copy.n_states(), copy.n_actions(), config);
 bitsim::distributed::MQTT_Transport transport("tcp://localhost:1883", "corridor");
 DistributedAgentEnv<MultiAgentGridWorld> env(copy, agent, transport);
 
-AgentTrainer<DistributedAgentEnv<MultiAgentGridWorld>, QLearningAgent> trainer({n_episodes}, learner);
+MultiAgentTrainer<DistributedAgentEnv<MultiAgentGridWorld>, QLearningAgent> trainer(
+    {.n_episodes = n_episodes}, learner);
 trainer.train(env);
 @endcode
 
