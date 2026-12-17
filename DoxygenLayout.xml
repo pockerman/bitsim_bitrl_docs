@@ -36,6 +36,7 @@
       <tab type="user" visible="yes" url="@ref bitrl_examples" title="Examples"/>
       <tab type="user" visible="yes" url="@ref bitrl_parallel_guide" title="Parallel and distributed training"/>
       <tab type="user" visible="yes" url="@ref bitrl_inverse_rl_guide" title="Inverse reinforcement learning"/>
+      <tab type="user" visible="yes" url="@ref bitrl_alphazero_guide" title="AlphaZero"/>
       <tab type="user" visible="yes" url="https://github.com/pockerman/bitrl" title="bitrl on GitHub"/>
     </tab>
     <tab type="usergroup" visible="yes" title="API">
