@@ -41,7 +41,7 @@ digraph layers {
     core [label="core\nbitsim_types, utils (logging, I/O, concurrency),\nmaths (QP solver), geometry"];
     models [label="models and algorithms\ndynamics, kinematics, trajectory, mesh, fem,\nplanning, estimation, control"];
     devices [label="devices\nsensors and actuators with backends,\nboards, network (MQTT messages)"];
-    sim [label="simulation\nrigid_bodies/chrono_robots, systems,\nutils/render (Irrlicht)"];
+    sim [label="simulation\nrigid_bodies/chrono_robots,\nutils/render (Irrlicht)"];
     runtime [label="runtime\nRobotApp, Runner, Clock, robot IO"];
     dist [label="distributed and co-simulation\nTransport, Synchroniser, ghosts,\nCoSimulation, CoSimParticipant"];
     users [label="examples, tests, Python bindings,\nbitrl, bitsim_ros2", fillcolor="#e8f3e8"];
@@ -68,13 +68,13 @@ planner.
 | `bitsim_types.h`, `bitsim_consts.h` | the basic types, `real_t`, `uint_t`, and aliases of Eigen's, `DynVec`, `DynMat`, `RealMat`...; constants |
 | `utils` | logging, files (CSV, JSON), timing, unit conversion; `concurrency`, a thread pool, `parallel_for` and `parallel_map`; `io`, readers, writers and printing; `render`, Irrlicht scenes and views |
 | `maths`, `geometry` | maths helpers and a sparse QP solver (ADMM) for MPC; points, rotations, paths in the plane, WGS84 coordinates |
-| `dynamics`, `kinematics`, `trajectory` | motion models (differential drive, bicycle, cart-pole, planar and 3D quadrotor, fixed wing with trim and linearisation) and their state; joints, Denavit-Hartenberg, planar and spatial arms; time scaling and tracks |
+| `dynamics`, `kinematics`, `trajectory` | motion models (differential drive, bicycle, cart-pole, planar and 3D quadrotor, fixed wing with trim and linearisation), which share the `motion_model` concept, and their state; joints, Denavit-Hartenberg, planar and spatial arms; time scaling and tracks |
 | `estimation` | Kalman, extended Kalman and particle filters, odometry, gyro heading, magnetometer calibration, EKF-SLAM |
 | `control` | PID, LQR, linear MPC, line following, the quadrotor flight controller, the fixed-wing autopilot and its missions |
 | `mesh`, `fem`, `planning` | quadrilateral meshes with local refinement; finite elements; occupancy and probability grids, adaptive maps on a mesh, A*, Theta*, RRT, potential fields, harmonic potentials |
 | `sensors`, `actuators` | sensors (IMU, GPS, magnetometer, lidar, infrared, ultrasonic, camera, battery monitor) and actuators (DC and BLDC motors, servos, H-bridge, battery), each with its `backends`; the messages they exchange |
 | `boards`, `network` | boards that drive motors, Arduino over USB or WiFi, a radio transmitter link; MQTT publishers and subscribers |
-| `rigid_bodies/chrono_robots`, `systems` | robots in Chrono, built from a JSON description, and their worlds; multibody systems such as the double pendulum |
+| `rigid_bodies/chrono_robots` | robots in Chrono, built from a JSON description, and their worlds |
 | `runtime` | the robot application and what runs it, the same in a simulation and on a board |
 | `distributed`, `cosim` | distributed simulation over a transport; co-simulation of coupled subsystems |
 | `extern` | third-party headers that come with bitsim: nlohmann/json and an HTTP client |
@@ -160,7 +160,7 @@ the parallel loops under all this.
 
 | CMake option | Adds | Without it |
 | ------------ | ---- | ---------- |
-| `ENABLE_CHRONO` | Chrono robots and worlds, Chrono sensor backends, ghosts, multibody systems | the core, the simulated (`SIM_`) and MQTT backends, runtime, distribution without ghosts |
+| `ENABLE_CHRONO` | Chrono robots and worlds, Chrono sensor backends, ghosts | the core, the simulated (`SIM_`) and MQTT backends, runtime, distribution without ghosts |
 | `BITSIM_IRRLICHT` (needs Chrono) | drawing the Chrono scene | simulations run without a window |
 | `ENABLE_OPENCV` | cameras | no camera sensor |
 | `ENABLE_MQTT` | MQTT backends, boards, `MQTT_Transport` | in-process only |
