@@ -19,7 +19,8 @@ modelled and what that model leaves out, and the messages the real ones send.
 | \ref bitsim::sensors::MagnetometerSensor "MagnetometerSensor" | the magnetic field | 3, [µT] | \ref bitsim::sensors::backends::SIM_MagnetometerBackend "SIM_MagnetometerBackend" | \ref bitsim::sensors::backends::MQTT_MagnetometerBackend "MQTT_MagnetometerBackend" | type `magnetometer`, on a board |
 | \ref bitsim::sensors::GPSSensor "GPSSensor" | position and velocity on the Earth | 7: fix, [deg], [m], [m/s] | \ref bitsim::sensors::backends::SIM_GPSBackend "SIM_GPSBackend" | \ref bitsim::sensors::backends::MQTT_GPSBackend "MQTT_GPSBackend" | type `gps`, on a board |
 | \ref bitsim::sensors::BatteryMonitorSensor "BatteryMonitorSensor" | a battery's voltage and current | 4: [V], [A], charge, cut off | \ref bitsim::sensors::backends::SIM_BatteryMonitorBackend "SIM_BatteryMonitorBackend" | \ref bitsim::sensors::backends::MQTT_BatteryMonitorBackend "MQTT_BatteryMonitorBackend" | type `battery-monitor`, on a board |
-| \ref bitsim::sensors::DownwardCamera "DownwardCamera" | an image of the floor ahead | an image | itself, from a \ref bitsim::sensors::FloorImage "FloorImage" | | `front-camera` |
+| \ref bitsim::sensors::DownwardCamera "DownwardCamera" | an image of the floor ahead, looking straight down | an image | itself, from a \ref bitsim::sensors::FloorImage "FloorImage" | a camera stream | `front-camera` |
+| \ref bitsim::sensors::PinholeCamera "PinholeCamera" | an image of the floor, in perspective, from any height and tilt, on a robot or a drone | an image | itself, from a \ref bitsim::sensors::FloorImage "FloorImage" | | type `pinhole-camera` |
 | camera stream | images from a real camera | an image | | \ref bitsim::sensors::backends::MJPEG_HTTPCameraBackend "MJPEG_HTTPCameraBackend", MJPEG over HTTP | |
 | wheel encoders | the angle each wheel has turned | one per motor, [rad] | \ref bitsim::actuators::backends::SIM_DCMotorBackend "SIM_DCMotorBackend" | \ref bitsim::actuators::backends::MQTT_DCMotorBackend "MQTT_DCMotorBackend" | `motors` |
 
@@ -39,7 +40,8 @@ What each needs when bitsim is built; \ref bitsim_install says how to build it:
 | the simulated ultrasonic, lidar, infrared and IMU backends | `ENABLE_CHRONO` |
 | the simulated magnetometer, GPS and battery monitor backends | nothing |
 | the MQTT backends | `ENABLE_MQTT` |
-| \ref bitsim::sensors::DownwardCamera "DownwardCamera", \ref bitsim::sensors::FloorImage "FloorImage" | `ENABLE_OPENCV` |
+| \ref bitsim::sensors::DownwardCamera "DownwardCamera", \ref bitsim::sensors::PinholeCamera "PinholeCamera", \ref bitsim::sensors::FloorImage "FloorImage", \ref bitsim::sensors::dark_line_points "dark_line_points" | `ENABLE_OPENCV` |
+| \ref bitsim::sensors::PinholeCameraModel "PinholeCameraModel", \ref bitsim::geometry::Pose "Pose" | nothing |
 | \ref bitsim::sensors::backends::MJPEG_HTTPCameraBackend "MJPEG_HTTPCameraBackend" | `ENABLE_OPENCV`, and an OpenCV built with FFmpeg |
 | \ref bitsim::actuators::backends::SIM_DCMotorBackend "SIM_DCMotorBackend", \ref bitsim::estimation::DiffDriveOdometry "DiffDriveOdometry" | nothing; a robot that the motors drive needs `ENABLE_CHRONO` |
 | \ref bitsim::actuators::backends::MQTT_DCMotorBackend "MQTT_DCMotorBackend" | `ENABLE_MQTT` |
@@ -53,6 +55,7 @@ The examples that use them:
 | \ref bitsim_example_mqtt_ultrasonic_sensor | a real ultrasonic sensor that publishes over MQTT |
 | \ref bitsim_example_real_dc_motors | real motors on a board, whose encoders report over MQTT |
 | \ref bitsim_example_pi_camera_line_following | the camera stream from a Raspberry Pi, and the robot's DownwardCamera |
+| \ref bitsim_example_pinhole_camera | a PinholeCamera straight down, tilted forward, and on a drone |
 | \ref bitsim_example_line_following_infrared_sonar | the infrared elements and the ultrasonic sensor |
 | \ref bitsim_example_chrono_lidar_mapping | a lidar, whose scans build an occupancy grid map |
 | \ref bitsim_example_imu_heading | the IMU, with the sensors of the line following example |
@@ -113,6 +116,7 @@ each one to the chassis, draws it in the Irrlicht window, enables it, and hands 
 | `imu` | `imu` | \ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot::get_imu "get_imu" |
 | `lidar` | `lidar` | \ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot::get_lidar "get_lidar" |
 | `front-camera` | `downward-camera` | \ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot::get_camera "get_camera" |
+| any | `pinhole-camera` | `get_sensor_manager().get<sensors::PinholeCamera>(name)` |
 
 A section is skipped if it is missing or has `"enable": false`. Each has a `backend`, a `name`,
 an `update_rate` in readings per second, and `dimensions` and `color` for the box that shows it.
@@ -626,7 +630,8 @@ that combines odometry with other sensors needs that too; see \ref bitsim_sensor
 ## Downward camera
 
 \ref bitsim::sensors::DownwardCamera "DownwardCamera" is a camera on a robot that looks straight
-down at the floor ahead of it. It is simulated only. The floor is a
+down at the floor ahead of it. Simulated, it looks at a floor; given a camera stream with
+`set_backend`, it takes the frames of a real camera instead, resized to its image. The floor is a
 \ref bitsim::sensors::FloorImage "FloorImage": a picture centred on the world origin that covers a
 given width, its columns along x and its top row the side with the largest y.
 
@@ -648,9 +653,61 @@ bodies in the Chrono world do not show in it.
 | | `image_width`, `image_height` | the size of its image [pixels] |
 | rate | `update_rate` | images per second |
 
-It is not a \ref bitsim::sensors::SensorBase "SensorBase": call
-\ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot::camera_view "camera_view" for an image. See
+It is a \ref bitsim::sensors::SensorBase "SensorBase", so the robot's sensor manager reads it at
+its update rate. To be read it needs a floor, its `set_floor`, and where the robot is, which the
+robot gives it. Each read takes an image, `last_image`, and its values are the brightness of the
+pixels, from 0 for black to 1 for white, row by row.
+\ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot::camera_view "camera_view" takes an image of
+any floor from where the robot is, without changing what the camera last read. See
 \ref bitsim_example_pi_camera_line_following.
+
+Why straight down: a line follower needs to see only the floor just ahead, and looking straight
+down each pixel covers the same size of floor, so a pixel is a point ahead of the robot by a linear
+map. It is the special case of the pinhole camera below, tilted straight down.
+
+## Pinhole camera
+
+\ref bitsim::sensors::PinholeCamera "PinholeCamera" is a camera mounted at any height and tilt on
+a body, a ground robot or a drone, that looks at a flat floor in perspective. It is simulated
+only, from a \ref bitsim::sensors::FloorImage "FloorImage" as the downward camera is.
+
+It is two parts:
+
+- \ref bitsim::sensors::PinholeCameraModel "PinholeCameraModel", its geometry, which needs no image
+  library: where each pixel looks, where that ray meets the floor (`floor_point`), the pixel a
+  point is in (`to_pixel`), the homography from the floor to the image (`floor_to_image`), and the
+  horizon, the line in the image between the pixels that see the floor and those that do not;
+- \ref bitsim::sensors::PinholeCamera "PinholeCamera", the sensor, which holds a model and takes
+  pictures with OpenCV.
+
+The camera is mounted on a body: `forward`, `left` and `up` of the body's origin, turned `yaw` to
+its left, tilted `tilt` below its horizontal and rolled `roll` about its optical axis. Where it is
+in the world is the body's pose, a \ref bitsim::geometry::Pose "Pose" (a position and a
+rotation), followed by the mount. A robot on the floor has a planar pose, at z = 0 and level, so
+`up` is the camera's height above the floor; a drone's pose has a height, a pitch and a roll.
+
+**Values:** an image of `image_width` × `image_height` pixels, the brightness of each pixel from
+0 to 1, row by row, as the downward camera gives them. Pixels that do not see the floor, above the
+horizon or with the camera below the floor, show the sky, `sky` in brightness.
+
+The model: over a flat floor, the map from the floor to the image is a homography, so the camera
+warps the floor picture with it; a picture costs the same whatever the pose, and no 3D renderer is
+needed. Without roll the horizon is a row of the image; when the camera rolls it slants. As the
+downward camera, it has no lens distortion, exposure or motion blur, and it sees only the floor.
+
+| Setting | Robot file | Meaning |
+| ------- | ---------- | ------- |
+| image | `image_width`, `image_height` | the size of its image [pixels] |
+| lens | `field_of_view` | the horizontal field of view, in (0, 180) [deg] |
+| mount | `forward`, `left`, `up` | where it is on the body [m] |
+| | `yaw`, `tilt`, `roll` | how it is turned; tilt in [-90, 90], 90 is straight down [deg] |
+| sky | `sky` | the brightness of the sky, and of floor outside the picture, 0 to 1 |
+| rate | `update_rate` | images per second |
+
+In a robot file it is an entry of type `pinhole-camera`, under any name; the robot gives it its
+pose, and it needs a floor, its `set_floor`, before it is read.
+\ref bitsim::sensors::dark_line_points "dark_line_points" finds a dark line in its images and gives
+the line's points on the floor, from any pose. See \ref bitsim_example_pinhole_camera.
 
 ## Camera stream
 
