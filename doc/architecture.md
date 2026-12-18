@@ -67,12 +67,12 @@ planner.
 | --------- | ------------- |
 | `bitsim_types.h`, `bitsim_consts.h` | the basic types, `real_t`, `uint_t`, and aliases of Eigen's, `DynVec`, `DynMat`, `RealMat`...; constants |
 | `utils` | logging, files (CSV, JSON), timing, unit conversion; `concurrency`, a thread pool, `parallel_for` and `parallel_map`; `io`, readers, writers and printing; `render`, Irrlicht scenes and views |
-| `maths`, `geometry` | maths helpers and a sparse QP solver (ADMM) for MPC; points, rotations, paths in the plane, WGS84 coordinates |
+| `maths`, `geometry` | maths helpers and a sparse QP solver (ADMM) for MPC; points, rotations, poses in the plane and in 3D, paths in the plane, WGS84 coordinates |
 | `dynamics`, `kinematics`, `trajectory` | motion models (differential drive, bicycle, cart-pole, planar and 3D quadrotor, fixed wing with trim and linearisation), which share the `motion_model` concept, and their state; joints, Denavit-Hartenberg, planar and spatial arms; time scaling and tracks |
 | `estimation` | Kalman, extended Kalman and particle filters, odometry, gyro heading, magnetometer calibration, EKF-SLAM |
 | `control` | PID, LQR, linear MPC, line following, the quadrotor flight controller, the fixed-wing autopilot and its missions |
 | `mesh`, `fem`, `planning` | quadrilateral meshes with local refinement; finite elements; occupancy and probability grids, adaptive maps on a mesh, A*, Theta*, RRT, potential fields, harmonic potentials |
-| `sensors`, `actuators` | sensors (IMU, GPS, magnetometer, lidar, infrared, ultrasonic, camera, battery monitor) and actuators (DC and BLDC motors, servos, H-bridge, battery), each with its `backends`; the messages they exchange |
+| `sensors`, `actuators` | sensors (IMU, GPS, magnetometer, lidar, infrared, ultrasonic, downward and pinhole cameras, battery monitor) and actuators (DC and BLDC motors, servos, H-bridge, battery), each with its `backends`; the messages they exchange |
 | `boards`, `network` | boards that drive motors, Arduino over USB or WiFi, a radio transmitter link; MQTT publishers and subscribers |
 | `rigid_bodies/chrono_robots` | robots in Chrono, built from a JSON description, and their worlds |
 | `runtime` | the robot application and what runs it, the same in a simulation and on a board |
