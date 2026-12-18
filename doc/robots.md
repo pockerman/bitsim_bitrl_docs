@@ -16,8 +16,8 @@ models are for planning, estimation and control, where the equations themselves 
 | Robot | What it is | Needs | Examples |
 | ----- | ---------- | ----- | -------- |
 | \ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot "CHRONO_DiffDriveRobot" | a chassis, two driven wheels with DC motors and a ball caster, in Chrono, with its sensors | `ENABLE_CHRONO` | \ref bitsim_example_chrono_diff_drive, \ref bitsim_example_line_following_infrared_sonar, \ref bitsim_example_ekf_sensor_fusion, \ref bitsim_example_real_dc_motors |
-| \ref bitsim::dynamics::DiffDriveDynamics "DiffDriveDynamics" | the motion of a differential drive in the plane, with its Jacobians for a Kalman filter | nothing | \ref bitsim_example_diff_drive_kinematics, \ref bitsim_example_extended_kalman_filter |
-| \ref bitsim::dynamics::BicycleVehicleModelDynamics "BicycleVehicleModelDynamics" | the kinematic bicycle model of a car-like vehicle | nothing | |
+| \ref bitsim::dynamics::DiffDriveKinematics "DiffDriveKinematics" | the motion of a differential drive in the plane, from its wheel speeds or its speed and rate of turn, with its Jacobians for a Kalman filter | nothing | \ref bitsim_example_diff_drive_kinematics, \ref bitsim_example_extended_kalman_filter |
+| \ref bitsim::dynamics::BicycleKinematics "BicycleKinematics" | the kinematic bicycle model of a car-like vehicle | nothing | |
 | \ref bitsim::dynamics::QuadrotorDynamics "QuadrotorDynamics" | the 6-DOF rigid body dynamics of a quadrotor, driven by the speeds of its four rotors | nothing | \ref bitsim_example_quadrotor_dynamics, \ref bitsim_example_quadrotor_rc_simulation |
 | \ref bitsim::dynamics::FixedWingDynamics "FixedWingDynamics" | the 6-DOF flight dynamics of a fixed wing aircraft with a propeller and a landing gear | nothing | \ref bitsim_example_fixed_wing_flight |
 
@@ -89,17 +89,23 @@ otherwise the files an installed bitsim put in `share/bitsim`.
 The vehicle models are the equations of motion of a vehicle, with no physics engine: each takes the state
 and the inputs and steps them forward.
 
-**The differential drive.** \ref bitsim::dynamics::DiffDriveDynamics "DiffDriveDynamics" moves the centre
-of the axle at \f$(x, y)\f$, facing \f$\theta\f$. In its default version, V1, the input is the speed
-\f$v\f$ and the turning rate \f$\omega\f$, and over a step the robot drives an exact arc; with no errors
-that is exact for a constant \f$v\f$ and \f$\omega\f$. It also gives the Jacobians of the step with respect
-to the state and to the errors, which is what an extended Kalman filter needs, as in
-\ref bitsim_example_extended_kalman_filter. Its other versions take a forward Euler step, V2 with \f$v\f$
-and \f$\omega\f$ and V3 with the speeds of the two wheels.
+The models share no base class. What they have in common is the concept
+\ref bitsim::dynamics::motion_model "motion_model": `step(input, dt)`, `state()` and `time()`. The ground
+vehicles also satisfy \ref bitsim::estimation::ekf_motion_model "ekf_motion_model", what an extended Kalman
+filter needs of its motion model: `evaluate(input)` and the Jacobians "F" and "L" of the step.
 
-**The bicycle model.** \ref bitsim::dynamics::BicycleVehicleModelDynamics "BicycleVehicleModelDynamics" is
-the kinematic bicycle model of a car-like vehicle: its position and heading, a wheelbase \f$L\f$ between the
-front and the rear wheels, and the speed and the steering angle as inputs.
+**The differential drive.** \ref bitsim::dynamics::DiffDriveKinematics "DiffDriveKinematics" moves the centre
+of the axle at \f$(x, y)\f$, facing \f$\theta\f$. Its input is the speed \f$v\f$ and the turning rate
+\f$\omega\f$, and over a step the robot drives an exact arc; with no errors that is exact for a constant
+\f$v\f$ and \f$\omega\f$. `from_wheel_speeds` and `to_wheel_speeds` convert between \f$v\f$ and
+\f$\omega\f$ and the speeds of the two wheels, as in \ref bitsim_example_diff_drive_kinematics, and
+`euler_step` is the cruder forward Euler step. Each step also gives the Jacobians of the step with respect
+to the state and to the errors, which is what an extended Kalman filter needs, as in
+\ref bitsim_example_extended_kalman_filter.
+
+**The bicycle model.** \ref bitsim::dynamics::BicycleKinematics "BicycleKinematics" is the kinematic
+bicycle model of a car-like vehicle: its position and heading, a wheelbase \f$L\f$ between the front and the
+rear wheels, and the speed and the steering angle as inputs. It gives the Jacobians of its steps too.
 
 **The quadrotor.** \ref bitsim::dynamics::QuadrotorDynamics "QuadrotorDynamics" is the rigid body dynamics
 of a quadrotor in a plus layout, driven by the speeds of its four rotors: the thrust \f$k_1 \omega_i^2\f$
