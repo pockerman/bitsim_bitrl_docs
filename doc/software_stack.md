@@ -1,0 +1,278 @@
+\page bitsim_software_stack_guide Simulating a robot's software stack
+
+**Status: planned.** This guide describes what bitsim will offer once the phases of
+\ref bitsim_software_stack_design "the design note" are done; the code samples show the planned
+interface, which may still change. The concepts hold regardless.
+
+A robot's behaviour depends on its algorithms, and on the computer that runs them: when each piece
+of code runs, how long it takes, how long its data took to arrive, and which clock stamped it. This
+guide explains what a robot's software stack is, why its timing matters, how to reason about it,
+and how bitsim simulates it, so that you can try a stack's design, find its timing problems and tune
+it before it runs on a board.
+
+## What a software stack is
+
+A robot's software is not one loop. It is layers of programs, each with its own pace:
+
+| Layer | Does | Typical rate |
+| ----- | ---- | ------------ |
+| Drivers | read the sensors, command the motors | as fast as the device: an IMU at 100 to 1000 Hz, wheel encoders at 50 Hz, a lidar at 10 Hz, a camera at 30 Hz |
+| Estimation | fuses the readings into where the robot is: odometry, an EKF, localisation against a map | with its fastest input |
+| Mapping and perception | builds a map, finds obstacles, lines or landmarks | with the lidar or the camera |
+| Planning | finds a path to the goal | 1 Hz or on demand; slow, and slow to compute |
+| Control | follows the path: pure pursuit, PID, MPC | 20 to 100 Hz; must be on time |
+| Mission | decides what to do next: the next goal, stop, recharge | on events |
+
+These programs run as **processes**, as the nodes of a ROS 2 system do, each with **threads**
+inside it. They share the computer's **cores**, and talk by publishing **messages** on **topics**:
+the IMU driver publishes on `/imu`, the estimator subscribes to it and publishes the pose on `/pose`,
+the controller subscribes to the pose and the path and publishes velocity commands on `/cmd_vel`,
+which the motor driver applies.
+
+## Why timing matters
+
+On an ideal computer every piece of code takes no time, every message arrives at once and every
+clock agrees. On a real one:
+
+- **Computing takes time, and code waits for the core.** A controller ready at 10 ms runs when the
+  core is free; if the planner holds it, the command is late.
+- **Data is old when it is used.** A pose computed from an IMU sample 30 ms old is the pose of 30 ms
+  ago. A robot at 0.5 m/s has moved 1.5 cm since; turning at 1 rad/s, 0.03 rad.
+- **Delay costs stability.** A delay \f$\tau\f$ in a loop adds a phase lag of \f$\omega\tau\f$ at
+  the frequency \f$\omega\f$. Gains tuned on the ideal computer can make a real robot oscillate.
+- **Jitter** (the variation of the delay) makes a controller that assumes a fixed period wrong
+  by a varying amount.
+- **Messages are dropped** when a queue is full or a link loses them.
+- **Clocks disagree.** Each process reads its own clock; clocks start at different offsets and
+  drift, a typical crystal by tens of parts per million: 40 ppm is 40 µs every second, 0.14 s an
+  hour. An estimator fusing two sensors stamped by different clocks fuses them at the wrong times.
+
+None of this appears on the ideal computer, and all of it changes how the robot behaves.
+
+## The concepts
+
+### Tasks, jobs and response times
+
+A **task** is a piece of code that runs again and again: a driver, the estimator, the controller.
+Each time it runs is a **job**. A job is **released**, periodically or when a message arrives; it
+**starts** when the core gives it time, may be **preempted** by more urgent work, and **finishes**
+after its **execution time** \f$C\f$ has been served. Its **response time** \f$R\f$ is from release
+to finish. A task may have a **deadline** \f$D\f$, often its period \f$T\f$: a job not finished
+by then has **missed** it.
+
+The **utilisation** of a core is \f$U = \sum_i C_i / T_i\f$, the fraction of the core its tasks
+need. Above 1 the core cannot keep up, whatever the scheduler.
+
+### Processes, threads and executors
+
+A **process** is a program, with its memory and its clock; a crash, a restart or a priority belongs to
+a process. Its **threads** are what a core runs. How a process's tasks share its threads is its
+**executor**:
+
+- a **single-threaded executor**, the default of ROS 2, runs one callback at a time, in order: a long
+  callback delays every other one of the process;
+- a **thread per task** lets each task be scheduled on its own, with its own priority, as a
+  real-time controller is written;
+- a **multi-threaded executor** runs callbacks on a pool of threads.
+
+### Scheduling policies
+
+When several threads are ready on one core, the operating system's **scheduler** picks one. Linux,
+the system of most robot computers, offers these policies:
+
+| Policy | How it chooses | Typical use |
+| ------ | -------------- | ----------- |
+| `SCHED_FIFO` | the highest priority (1 to 99) runs until it finishes or blocks; a higher one preempts it | control loops and drivers: real time |
+| `SCHED_RR` | as `SCHED_FIFO`, but threads of equal priority take turns in time slices | real-time threads of equal importance |
+| `SCHED_OTHER` (normal) | a fair share of the core, weighted by the `nice` value (-20 to 19): the thread that has had least of its share runs next, for a slice | everything else: what a process gets by default |
+| `SCHED_DEADLINE` | the earliest deadline first, each thread with a runtime budget per period | hard real time with known execution times |
+
+Real-time policies come before normal ones: a ready `SCHED_FIFO` thread always runs before a normal
+thread. So a real-time thread that never blocks starves the rest of the system, and a controller left
+at the normal policy shares the core fairly with a planner that may hold it for a whole slice.
+
+### Analysing a schedule by hand
+
+For tasks of fixed priority on one core, two classic results tell whether every deadline is met.
+With **rate-monotonic** priorities, the shorter the period the higher the priority, \f$n\f$ tasks
+with deadlines equal to their periods always meet them if
+
+\f[
+U \le n\left(2^{1/n} - 1\right),
+\f]
+
+0.83 for two tasks, 0.78 for three, tending to \f$\ln 2 \approx 0.69\f$. Above the bound they may
+still meet them; **response-time analysis** decides exactly. The worst response time of task \f$i\f$
+is the smallest solution of
+
+\f[
+R_i = C_i + \sum_{j \in hp(i)} \left\lceil \frac{R_i}{T_j} \right\rceil C_j,
+\f]
+
+where \f$hp(i)\f$ are the tasks of higher priority, found by iterating from \f$R_i = C_i\f$.
+
+Take an IMU driver (\f$T = 5\f$ ms, \f$C = 0.5\f$ ms), a controller (\f$T = 10\f$ ms,
+\f$C = 2\f$ ms) and a planner (\f$T = 100\f$ ms, \f$C = 30\f$ ms) on one core. \f$U = 0.6\f$, under
+the bound of 0.78, so every deadline is met. The controller's worst response is 2.5 ms; the
+planner's, iterating 30, 39, 42, 44.5, 44.5, is 44.5 ms.
+
+These results assume what a real stack rarely is: independent tasks, known worst execution times,
+no messages, one core. Simulation takes over where they stop, and the hand results are how the
+simulator is tested.
+
+### Topics, latency and data age
+
+A message takes time from its publisher to its subscriber: a copy within a process, a context switch
+between processes on one core, an inter-process or network transfer otherwise. A topic has a
+**queue depth**: when it is full the oldest message is dropped. A subscriber that needs every
+sample, an estimator integrating an IMU, takes them all; one that needs only the newest, a
+controller reading the pose, takes the latest.
+
+Data flows through **chains** of tasks, from a sensor to the motors. Two measures matter:
+
+- the **end-to-end latency** (or reaction time): from a sensor reading to the first motor command
+  that used it;
+- the **data age**: how old the sensor data behind a command is when the command is applied.
+
+They are not the response times of the tasks added up: a task in the chain reads its input only when
+it is released, so the periods of the chain's tasks add waiting that no single response time shows.
+
+### Clocks and their synchronisation
+
+A message carries a **stamp**, the time its data was produced, read on the clock of the process that
+produced it. A process's clock reads \f$c(t) = c_0 + (1 + \rho)\,t\f$, with an offset \f$c_0\f$ and
+a drift \f$\rho\f$. To fuse data from several processes or computers, their clocks are
+**synchronised**: NTP or PTP exchange stamped messages, estimate each clock's offset from the
+round trip, and correct it. The correction is as good as the exchange's delay is symmetric.
+
+## How bitsim simulates a stack
+
+bitsim simulates the computer as well as the robot, with a **discrete-event simulator** of the
+software, in `bitsim::runtime`:
+
+- Simulated time moves from event to event: a release, the end of a job, a message delivered, a
+  slice ended. Nothing runs in parallel, so a run is **deterministic** (the same stack and seed give
+  the same run) and **fast**, far faster than real time with a kinematic robot.
+- A task's code runs instantly on your computer; its **execution time is modelled**, a constant, a
+  distribution, or samples measured on a board. A job reads its inputs when it starts and publishes
+  its outputs when its execution time has been served.
+- **Processes** are pinned to **cores**, run their tasks with an **executor**, and their threads are
+  scheduled by the Linux **policies** above.
+- **Topics** are typed, with latencies by where publisher and subscriber are, queue depths and losses.
+- Each process has its own **clock**, with offset and drift, which a synchronisation task can correct.
+- The robot's body, the **plant**, is advanced in fixed steps: a kinematic robot when speed matters,
+  Chrono when contact does. Sensor tasks read it through the simulated sensors; command topics drive
+  it. The stack reaches the robot only through topics, so it does not know which plant it runs on.
+
+It is the approach of TrueTime, the MATLAB toolbox for control loops on real-time kernels and
+networks, with the vocabulary of ROS 2.
+
+## The workflow
+
+1. **Get the algorithm right on the ideal computer**: a `RobotApp` on the `Runner`, or the stack in its
+   ideal mode, where every timing model is off.
+2. **Put it on the stack**: the same tasks, with execution times, processes, cores, latencies and
+   clocks. Compare with the ideal run: the difference is what timing costs.
+3. **Tune and calibrate there**: priorities and policies, rates, which process a task is in and which
+   core a process is on, and gains that cope with the delay.
+4. **Run it on the board**, and compare its trace with the simulated one; feed the execution times
+   measured there back into the simulation.
+
+## Describing a stack
+
+A task is a class with a `setup()`, where it subscribes and advertises, and a `run()`, one job:
+
+```cpp
+class ControllerTask final : public bitsim::runtime::Task
+{
+  public:
+    void setup(TaskContext &ctx) override
+    {
+        pose_ = ctx.subscribe<Pose>("/pose");
+        path_ = ctx.subscribe<Path>("/path");
+        cmd_ = ctx.advertise<VelocityCommand>("/cmd_vel");
+    }
+
+    void run(TaskContext &ctx) override
+    {
+        auto pose = ctx.latest(pose_);
+        auto path = ctx.latest(path_);
+        if (pose && path)
+            ctx.publish(cmd_, pursuit_.command(pose->value, path->value));
+    }
+
+  private:
+    Subscription<Pose> pose_;
+    Subscription<Path> path_;
+    Publisher<VelocityCommand> cmd_;
+    PurePursuit pursuit_; // a path follower of your own
+};
+```
+
+The stack, its cores, processes, tasks, topics and chains, is a JSON file next to the robot file:
+
+```json
+{
+  "ideal": false,
+  "cores": [ {"name": "core0"}, {"name": "core1"} ],
+  "processes": [
+    {"name": "drivers", "core": "core0", "executor": "THREAD_PER_TASK", "policy": "FIFO",
+     "priority": 90},
+    {"name": "control", "core": "core0", "executor": "SINGLE_THREADED", "policy": "FIFO",
+     "priority": 80, "clock": {"offset": 0.002, "drift_ppm": 40.0}},
+    {"name": "navigation", "core": "core1", "executor": "THREAD_PER_TASK", "policy": "NORMAL"}
+  ],
+  "tasks": [
+    {"name": "imu_driver", "type": "sensor", "sensor": "imu", "process": "drivers",
+     "period": 0.005, "execution": {"constant": 0.0005}, "publishes": "/imu"},
+    {"name": "controller", "type": "controller", "process": "control", "period": 0.01,
+     "execution": {"uniform": [0.001, 0.002]}, "deadline": 0.01},
+    {"name": "planner", "type": "planner", "process": "navigation", "period": 1.0,
+     "execution": {"normal": [0.08, 0.02], "max": 0.2}}
+  ],
+  "chains": [ {"name": "imu_to_motors", "topics": ["/imu", "/pose", "/cmd_vel"]} ]
+}
+```
+
+`"ideal": true` turns every timing model off. The run:
+
+```cpp
+auto plant = bitsim::runtime::KinematicDiffDriveRobot::from_file("robot.json", world);
+bitsim::runtime::StackSimulation sim(plant, {.plant_step = 0.001, .seed = 42});
+sim.load("stack.json");
+auto report = sim.run(60.0);
+report.write_trace("trace.csv");
+std::cout << report.summary();
+```
+
+## Reading the results
+
+A run reports:
+
+- **the trace**: every release, start, preemption, finish, missed deadline, message and drop, to a
+  CSV file, which a script draws as a Gantt chart, a row per thread;
+- **per task**: response times, release jitter, missed deadlines, utilisation;
+- **per topic**: latency, queue lengths, drops;
+- **per chain**: end-to-end latency and data age;
+- **per core**: load;
+- and, through observers, the robot: its true pose, its tracking error, its collisions.
+
+Read the robot's behaviour and the stack's timing together: a jump in the tracking error that lines
+up with the planner's jobs in the Gantt chart is a scheduling problem, not a control one.
+
+## Good practice the simulator lets you check
+
+- Give the control loop and its drivers a real-time policy, and keep long, slow work, planning and
+  mapping, at the normal policy or on another core.
+- Never let a real-time thread spin: it starves everything below it.
+- Stamp data when it is acquired, by the driver, not when it is used.
+- Take the latest message where only the newest matters, every message where each one does.
+- Synchronise the clocks of processes on different computers before fusing their data.
+- Tune gains on the stack, not on the ideal computer: they must cope with the real delay.
+
+## Examples
+
+The section `15_robot_software_stack` will show one effect an example: a first robot app on the
+ideal computer, sensors at several rates, a stack split into processes, an overloaded core, drifting
+clocks and their synchronisation, a full navigation stack compared across configurations, and the
+same stack on a board.

@@ -3,6 +3,11 @@
 **Status: proposal, revised after the first review. Once it is agreed and the code exists, its
 user-facing parts move to a guide and to \ref bitsim_architecture.**
 
+For the concepts, what a software stack is, why its timing matters and how to reason about it, see
+\ref bitsim_software_stack_guide "the guide to simulating a robot's software stack". This note is the
+design behind it, and the record of its effect on \ref bitsim_architecture "the architecture", for
+when that page is updated.
+
 ## The goal
 
 A robot is not one loop. It is a set of programs on one or more computers: drivers that read
@@ -172,17 +177,55 @@ in between, can come later if an example needs them.
 
 ### Processes, executors and cores
 
-A **process** holds tasks and owns a clock. How its tasks share the process is its **executor**:
+The model follows how robots are usually built: **separate processes**, as ROS 2 runs its nodes,
+with **threads inside them**. A process holds tasks and owns a clock; a crash, a restart or a priority
+belongs to a process. How its tasks share threads is its **executor**:
 
-| Executor | Behaves like | Within the process |
-| -------- | ------------ | ------------------ |
-| `THREAD_PER_TASK` | a thread per task, real-time priorities | the highest-priority ready job runs, and preempts |
-| `SINGLE_THREADED` | the default ROS 2 executor, an event loop | one job at a time, in release order, never preempted |
+| Executor | Behaves like | Within the process | Phase |
+| -------- | ------------ | ------------------ | ----- |
+| `SINGLE_THREADED` | the default ROS 2 executor, an event loop on one thread | one job at a time, in release order, never preempted by another job of the process | 2 |
+| `THREAD_PER_TASK` | a thread per task, as a real-time controller is written | each task's jobs on its own thread, scheduled by the core like any other thread | 2 |
+| `MULTI_THREADED` | the ROS 2 multi-threaded executor, a pool of `n` threads | up to `n` jobs at once, taken in release order | later |
 
-A **core** runs processes. A process is pinned to one core; a core with several processes schedules
-their ready jobs by priority, preemptively (a fixed-priority real-time scheduler), with release
-order breaking ties. A context switch can be given a cost. Multi-core scheduling with migration,
-earliest-deadline-first, and time slicing are left out until an example needs them.
+A **core** runs threads. Every thread has a **scheduling policy**, and the core decides by those
+policies which ready thread runs, as the Linux kernel does; the policies are described in the next
+section. A thread's policy and priority come from its process, and a `THREAD_PER_TASK` process can
+give each task a priority of its own. A process is **pinned** to one core; a context switch can be
+given a cost.
+
+### Scheduling policies
+
+When several threads are ready on one core, the scheduler picks one, and decides whether a thread
+that has just become ready interrupts the one running. Operating systems offer several policies; the
+simulator offers those of Linux, the system of most robot computers, from the Raspberry Pi to the
+Jetson, with or without the `PREEMPT_RT` patches.
+
+| Policy | Linux | How it chooses | Interrupts the running thread? | Typical use | Phase |
+| ------ | ----- | -------------- | ------------------------------ | ----------- | ----- |
+| `FIFO` | `SCHED_FIFO`, priority 1 to 99 | the highest priority; among equals, the one ready first, which runs until it finishes or blocks | yes, when a higher priority becomes ready | control loops, drivers: the real-time threads | 2 |
+| `ROUND_ROBIN` | `SCHED_RR`, priority 1 to 99 | as `FIFO`, but equals take turns in time slices | yes, by a higher priority, or at the end of the slice by an equal | real-time threads of equal importance | 2 |
+| `NORMAL` | `SCHED_OTHER`: the fair scheduler, CFS, and EEVDF since Linux 6.6 | the thread that has had the least of its fair share of the core, the share weighted by its `nice` value, -20 to 19 | at the end of a slice, or when a thread far below its share becomes ready | everything not made real-time: what a process gets by default | 2 |
+| `DEADLINE` | `SCHED_DEADLINE`, earliest deadline first, with a runtime budget per period | the earliest absolute deadline | yes, by an earlier deadline | hard real-time with known execution times | later |
+| `IDLE` and `BATCH` | `SCHED_IDLE`, `SCHED_BATCH` | as `NORMAL`, with the lowest weight, or without interrupting | no | logging, background work | later |
+
+The rules between them are those of Linux: a ready `DEADLINE` thread runs before any `FIFO` or
+`ROUND_ROBIN` thread, and those before any `NORMAL` thread. So a real-time thread that never blocks
+starves everything at normal priority, a mistake the simulator shows as it happens on a board.
+
+The `NORMAL` policy is modelled, not copied: each thread accumulates a virtual runtime, its time
+on the core divided by its weight, and the thread with the least runs for a slice, the scheduler's
+period (by default 6 ms) shared among the ready threads, but at least a minimum granularity
+(0.75 ms). That reproduces what matters for a robot: threads of equal `nice` share the core
+equally, a busy planner slows a controller that is not real-time, and a `nice` value changes the
+shares. The exact choices of CFS or EEVDF, which differ in the details of latency, are not
+modelled.
+
+Phase 2 also leaves out, until an example needs them:
+
+- threads moving between cores (each process stays on its core), and core affinity masks;
+- locks between tasks, and so priority inversion and priority inheritance;
+- interrupts and the kernel's own threads, beyond a fixed cost per context switch;
+- jobs in segments that read and write in between.
 
 ### Topics and messages
 
@@ -297,10 +340,11 @@ The stack, in a file next to the robot file:
   "cores": [ {"name": "core0"}, {"name": "core1"} ],
   "processes": [
     {"name": "drivers", "core": "core0", "executor": "THREAD_PER_TASK",
-     "clock": {"offset": 0.0, "drift_ppm": 0.0}},
+     "policy": "FIFO", "priority": 90, "clock": {"offset": 0.0, "drift_ppm": 0.0}},
     {"name": "control", "core": "core0", "executor": "SINGLE_THREADED",
-     "clock": {"offset": 0.002, "drift_ppm": 40.0}},
-    {"name": "navigation", "core": "core1", "executor": "THREAD_PER_TASK"}
+     "policy": "FIFO", "priority": 80, "clock": {"offset": 0.002, "drift_ppm": 40.0}},
+    {"name": "navigation", "core": "core1", "executor": "THREAD_PER_TASK",
+     "policy": "NORMAL", "nice": 0}
   ],
   "tasks": [
     {"name": "imu_driver", "type": "sensor", "sensor": "imu", "process": "drivers",
@@ -339,11 +383,15 @@ triggered by the sensor topics and its `step()` is a periodic task, so an applic
 
 The tasks only see a `TaskContext`; so a second implementation can run them for real, on a board:
 
-- every process is a real process or a thread group, every task with a thread at its priority
-  (`SCHED_FIFO` where allowed) or a single-threaded executor;
+- **separate processes first**, as on a real robot: every process of the stack file is an operating
+  system process, started by a launcher, with its executor's threads; a mode with every process as a
+  thread group of one program, for debugging on a laptop, can come later;
+- every thread gets the policy and priority of the stack file, with `sched_setscheduler`, and its
+  process the core, with `sched_setaffinity`; real-time policies need the right limits, and a
+  `PREEMPT_RT` kernel to keep their promises;
 - time is the `RealTimeClock`, releases sleep;
-- topics go over the existing transports: `InProcessBus` within a process, `MQTT_Transport` between
-  processes and machines;
+- topics go over the existing transports: `MQTT_Transport` between processes and machines,
+  `InProcessBus` within a process;
 - sensors and motors are the `BoardDiffDriveRobot`'s;
 - the same trace is written, from real times, so a simulated and a real run can be compared, and
   execution times measured on the board can be fed back to the simulation.
@@ -420,7 +468,7 @@ existing example changes. All but the last run without Chrono, in seconds.
 | `first_robot_app` | the `Runner` and a `RobotApp` on the kinematic robot: drive a square from odometry; an observer compares odometry and truth |
 | `multi_rate_sensors` | sensor tasks at 200, 50 and 10 Hz feeding an EKF triggered by the IMU; message stamps and data age; what changes if the EKF runs at a fixed rate instead |
 | `processes_and_messages` | the same stack in one process, then split in three; the latency of each topic and from sensor to motors, and the tracking error as it grows |
-| `cpu_overload` | a slow planner on the controller's core; deadline misses and controller jitter, and the path error they cause; fixed by priorities, then by moving the planner to the other core, then by a single-threaded executor that makes it worse |
+| `cpu_overload` | a slow planner on the controller's core, every process at the default `NORMAL` policy; deadline misses and controller jitter, and the path error they cause; then the controller made `FIFO`, the planner moved to the other core, and a single-threaded executor that makes it worse |
 | `clock_sync` | two processes whose clocks drift apart; an EKF that fuses mis-stamped data; a synchronisation task that fixes it |
 | `navigation_stack` | the full stack: localisation, mapping, planning, control and a mission state machine across several goals; then many configurations compared at once with `parallel_map` |
 | `stack_on_the_board` | the navigation stack run for real on the board, and its trace compared with the simulated one |
@@ -438,9 +486,11 @@ them possible.
      `CHRONO_` sensor backends go, with `"CHRONO"` kept as a synonym in robot files. Breaking, a
      major version. The Chrono examples must give the same results as before, which their tests and
      smoke runs check.
-2. **The simulator.** Tasks, topics, processes, executors, cores, clocks, the event queue, the
-   trace and the report, with the plant interface and the kinematic plant. Tests on schedules worked
-   out by hand, such as the classic rate-monotonic task sets whose response times are known.
+2. **The simulator.** Tasks, typed topics, processes, the two executors, cores with the `FIFO`,
+   `ROUND_ROBIN` and `NORMAL` policies, clocks, the event queue, the trace and the report, with the
+   plant interface and the kinematic plant. Tests on schedules worked out by hand: the classic
+   rate-monotonic task sets whose response times are known, round-robin slices, and fair shares by
+   `nice` value.
    Examples `multi_rate_sensors`, `processes_and_messages`, `cpu_overload`.
 3. **Ease of use.** The stack file and the task registry, `AppTask`, chains, the Gantt chart script,
    clock correction. Examples `clock_sync`, `navigation_stack`.
@@ -448,6 +498,17 @@ them possible.
 5. **Real execution** on threads, processes and the board. Example `stack_on_the_board`.
 
 ## Decided
+
+- **Name and place**: `bitsim::runtime`, in `src/bitsim/runtime`. One runtime, of which the `Runner`
+  is the simple case.
+- **Typed messages**: `Topic<T>` with C++ message types; the types a stack file names are registered,
+  as sensor types are.
+- **Separate processes**, with threads inside them, as the model and as the first way to run for
+  real.
+- **Scheduling in phase 2**: the `FIFO`, `ROUND_ROBIN` and `NORMAL` policies, the `SINGLE_THREADED` and
+  `THREAD_PER_TASK` executors, processes pinned to cores. `NORMAL` is in phase 2 because it is what an
+  ordinary process on a board gets; without it the simulator would show only boards configured for
+  real time.
 
 - **The ideal computer stays**: the `Runner`, and an ideal mode of the stack, one switch in the stack
   file. The workflow is ideal first, then the stack (see above).
@@ -459,13 +520,4 @@ them possible.
 
 ## Decisions to make
 
-- **Name and place.** In `bitsim::runtime`, as proposed, or a namespace of its own,
-  `bitsim::stack`, in `src/bitsim/stack`. The proposal keeps one runtime, since the `Runner` becomes a
-  special case of it.
-- **How far the scheduling model goes in phase 2.** Proposed: fixed-priority preemptive cores, the
-  two executors, processes pinned to cores. Left for later: EDF, time slicing, migration between
-  cores, jobs in segments.
-- **Messages.** Typed topics in C++, as proposed, or values as `std::vector<real_t>`, as sensors
-  return today; typed topics are safer and clearer, at the cost of registering message types for the
-  stack file.
-- **Real execution.** Threads in one process first, separate processes later, or both at once.
+None left from the first review. New ones will be added here as the phases go.
