@@ -152,7 +152,7 @@ software, in `bitsim::runtime`:
 
 - Simulated time moves from event to event: a release, the end of a job, a message delivered, a
   slice ended. Nothing runs in parallel, so a run is **deterministic** (the same stack and seed give
-  the same run) and **fast**, far faster than real time with a kinematic robot.
+  the same run) and **cheap**: simulating the software costs little next to stepping the robot.
 - A task's code runs instantly on your computer; its **execution time is modelled**, a constant, a
   distribution, or samples measured on a board. A job reads its inputs when it starts and publishes
   its outputs when its execution time has been served.
@@ -160,8 +160,8 @@ software, in `bitsim::runtime`:
   scheduled by the Linux **policies** above.
 - **Topics** are typed, with latencies by where publisher and subscriber are, queue depths and losses.
 - Each process has its own **clock**, with offset and drift, which a synchronisation task can correct.
-- The robot's body, the **plant**, is advanced in fixed steps: a kinematic robot when speed matters,
-  Chrono when contact does. Sensor tasks read it through the simulated sensors; command topics drive
+- The robot's body, the **plant**, is the Chrono robot: its dynamics, contacts and world come from
+  Chrono's 3D multibody engine, advanced in fixed steps. Sensor tasks read it through the simulated sensors; command topics drive
   it. The stack reaches the robot only through topics, so it does not know which plant it runs on.
 
 It is the approach of TrueTime, the MATLAB toolbox for control loops on real-time kernels and
@@ -237,7 +237,12 @@ The stack, its cores, processes, tasks, topics and chains, is a JSON file next t
 `"ideal": true` turns every timing model off. The run:
 
 ```cpp
-auto plant = bitsim::runtime::KinematicDiffDriveRobot::from_file("robot.json", world);
+// The robot's body: the Chrono robot, in its system
+chrono::ChSystemNSC system;
+auto robot = std::make_shared<bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot>();
+robot->load(std::filesystem::path("robot.json"));
+robot->add_to_sys(system);
+bitsim::runtime::ChronoPlant plant(system, robot);
 bitsim::runtime::StackSimulation sim(plant, {.plant_step = 0.001, .seed = 42});
 sim.load("stack.json");
 auto report = sim.run(60.0);

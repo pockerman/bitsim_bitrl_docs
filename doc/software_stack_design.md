@@ -24,7 +24,8 @@ sensor to the motors, which deadlines were missed. It must be
 
 - **deterministic**: the same description and seed give the same run, so a change can be compared
   with what it changed;
-- **efficient**: much faster than real time with a light robot model, so that many configurations
+- **efficient**: the software costs little to simulate next to the physics, so a run goes as fast
+  as Chrono can step the robot, and many configurations
   can be compared in one sitting;
 - **easy**: a stack described in a file next to the robot file, tasks written as small classes,
   and the same tasks able to run on a real board later.
@@ -91,8 +92,10 @@ University) for control loops on real-time kernels and networks, and the vocabul
 ROS 2: nodes, topics, executors.
 
 The robot's body, the **plant**, is one more participant: the simulator advances it in fixed steps,
-and sensor tasks read it when they run. A kinematic model makes a run fast; Chrono makes it
-physical. The software does not know which.
+and sensor tasks read it when they run. The robot's dynamics come from **Chrono**, the 3D multibody
+engine bitsim already uses: bitsim does not model the physics of the body itself. A kinematic robot
+without physics exists for tests, which run where Chrono is not built, and for a first example. The
+software does not know which it runs on.
 
 The tasks reach the robot **only through topics**: sensor topics come in, a command topic goes out,
 `/cmd_vel` for a differential drive robot, `/motor_speeds` or `/thrust_rates` for a quadrotor. The
@@ -125,7 +128,7 @@ digraph idea {
             lidar [label="lidar_driver\n10 Hz"]; plan [label="planner\n1 Hz, 80 ms"];
         }
     }
-    plant [label="Plant\nkinematic or Chrono", fillcolor="#438dd5", fontcolor="white"];
+    plant [label="Plant\nthe Chrono robot", fillcolor="#438dd5", fontcolor="white"];
 
     plant -> imu [style=dashed, label="sample"]; plant -> enc [style=dashed]; plant -> lidar [style=dashed];
     imu -> ekf [label="/imu"]; enc -> ekf [label="/wheels"];
@@ -255,11 +258,15 @@ messages that themselves take time on their topics.
 
 The **plant** is the robot's body and world, advanced in fixed steps of `h` seconds. Before any
 event at time `t` is handled, the plant has been advanced to the last step at or before `t`, so a
-sensor task samples the state the plant had then. Two plants to begin with:
+sensor task samples the state the plant had then. Two plants:
 
-- a **kinematic** differential drive robot, with the `DiffDriveKinematics` model, wheel encoders
-  from the wheel speeds, and a 2D world, an occupancy grid. Fast: thousands of times real time;
-- a **Chrono** plant, around `CHRONO_DiffDriveRobot` and its system, for contacts and 3D worlds.
+- the **Chrono** plant, around `CHRONO_DiffDriveRobot` and its system: the robot's dynamics, its
+  contacts and its 3D world. It is the plant of the stack's examples. bitsim does not write a physics
+  model of its own: Chrono is the physics engine;
+- a **kinematic** differential drive robot, `KinematicDiffDriveRobot` in a `PlanarWorld`: the exact
+  kinematics of the wheels, with no mass, in a world of boxes, circles and an occupancy grid. It is
+  not a model of the robot's dynamics. It exists for the tests of the simulator, since CI builds
+  bitsim without Chrono, and for the first example, on the ideal computer.
 
 **Simulated sensors are written once.** Sensor backends become two kinds: `SIM`, and the real ones,
 `MQTT` and `MJPEG_HTTP`. A `SIM` backend models only the device, its rate, noise, resolution, range
@@ -269,8 +276,8 @@ and outages, and asks a **world** for the truth:
 - ray casts, for range sensors: the lidar, infrared and ultrasonic sensors;
 - what else a device needs, such as the geodetic origin for a GPS, or the image for a camera.
 
-The plant provides the world: the kinematic plant answers from its state and its occupancy grid, the
-Chrono plant from the Chrono system and its collision shapes. So the same simulated lidar works with
+The plant provides the world: the Chrono plant from the Chrono system and its collision shapes, the
+kinematic plant from its state and its planar world. So the same simulated lidar works with
 or without Chrono, and changing the physics never touches a sensor. Today's `CHRONO_` backends become
 the Chrono implementation of the world, and the existing `SIM_` backends, which are handed the
 truth, take it from the world instead.
@@ -366,7 +373,12 @@ Tasks named by `"type"` are built by a registry, as sensors are built by type to
 application registers its own types (`"ekf"`, `"planner"`). And the run:
 
 ```cpp
-auto plant = bitsim::runtime::KinematicDiffDriveRobot::from_file("robot.json", world);
+// The robot's body: the Chrono robot, in its system
+chrono::ChSystemNSC system;
+auto robot = std::make_shared<bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot>();
+robot->load(std::filesystem::path("robot.json"));
+robot->add_to_sys(system);
+bitsim::runtime::ChronoPlant plant(system, robot);
 bitsim::runtime::StackSimulation sim(plant, {.plant_step = 0.001, .seed = 42});
 sim.load("stack.json");
 sim.add_observer([&](real_t t, const auto &plant) { return log_error(t, plant.true_pose()); });
@@ -419,10 +431,10 @@ Devices to Simulation, where the rest of Chrono already is.
 | ---- | ------ | --------------------- |
 | `RobotApp`, `Runner`, `Clock`, `SimulationClock`, `RealTimeClock` | none; the `Runner` stays the simple case: one process, one core, no execution times | no |
 | `runtime`, new | `Task`, `TaskContext`, `Topic`, `Publisher`, `Subscription`, `Message`; `StackSimulation`, its event queue, cores, processes, executors, clock models; the `Plant` interface; `AppTask`; reports and traces; the stack file and the task registry | no, all new |
-| `runtime`, new | `KinematicDiffDriveRobot`: a `DiffDriveIO`, a `Plant` and a world without Chrono; usable by the `Runner` too | no |
+| `runtime`, new | `PlanarWorld` and `KinematicDiffDriveRobot`: a `DiffDriveIO` and a world without Chrono, for tests and the first example; usable by the `Runner` too. Not a dynamics model | no |
 | `sensors`, new | the world interface: the state of the body a sensor is mounted on, ray casts | no |
-| `sensors/backends` | `SIM` backends for every sensor, on the world: new ones for the IMU, the wheel encoders, the lidar, the infrared and the ultrasonic sensors; GPS, magnetometer and battery monitor take the truth from the world instead of being handed it | **yes**: the `CHRONO_` sensor backends go, and code that builds them, or calls `SIM_GPSBackend::update()`, changes. A major version |
-| robot files | the backend `"SIM"` where they now say `"CHRONO"`; `"CHRONO"` is still accepted, as a synonym, for one major version, so existing robot files, the examples' and bitrl's, keep working | no, until the synonym goes |
+| `sensors/backends` | `SIM` backends for every sensor, on the world: new ones for the IMU, the lidar, the infrared and the ultrasonic sensors (the wheel encoders are the motors'); GPS, magnetometer and battery monitor take the truth from the world instead of being handed it | **yes**: the `CHRONO_` sensor backends go, and code that builds them, or calls `SIM_GPSBackend::update()`, changes. A major version |
+| robot files | none: they already name the simulated backends `"SIMULATION"`, with `"CHRONO"` accepted as an old name; that name now builds the `SIM` backends | no |
 | `rigid_bodies/chrono_robots`, new | the Chrono world, with the ray casts of today's `chrono_ray_cast`; `CHRONO_DiffDriveRobot` provides it to its sensors | no |
 | `MQTT_`, `MJPEG_HTTP` backends | unchanged | no |
 | `SensorManager` | unchanged; in a stack it is the registry of the robot's sensors, and the sensor tasks schedule the reads instead of `update()` | no |
@@ -449,8 +461,7 @@ Devices to Simulation, where the rest of Chrono already is.
 
 ### Downstream
 
-- **bitrl** is not affected, as long as `"CHRONO"` is accepted in robot files; its Chrono examples'
-  robot files move to `"SIM"` before the synonym goes. Later, an environment around a stack simulation would let an agent
+- **bitrl** is not affected: its robot files already say `"SIMULATION"`. Later, an environment around a stack simulation would let an agent
   learn with realistic delays, a reason to keep `StackSimulation` steppable, not only runnable.
 - **Python bindings** do not cover the runtime today; the stack simulator, being core-only, is a
   good candidate once it is stable.
@@ -461,7 +472,8 @@ Devices to Simulation, where the rest of Chrono already is.
 ## Examples
 
 A new section, `15_robot_software_stack`, one effect an example, each building on the last; no
-existing example changes. All but the last run without Chrono, in seconds.
+existing example changes. The first runs on the kinematic robot, on the ideal computer; the others
+on the Chrono robot.
 
 | Example | Shows |
 | ------- | ----- |
@@ -478,26 +490,28 @@ existing example changes. All but the last run without Chrono, in seconds.
 Each phase is a PR, or a few, to bitsim, with its tests; the examples come with the phase that makes
 them possible.
 
-1. **Simulated sensors written once, and a robot without Chrono.**
-   - 1a. The world interface; `SIM` backends on it for every sensor; `KinematicDiffDriveRobot` and its
-     world, an occupancy grid. Example `first_robot_app` on the existing `Runner`. Nothing existing
-     changes yet.
+1. **Simulated sensors written once.**
+   - 1a. The world interface; `SIM` backends on it for the IMU, lidar, ultrasonic and infrared
+     sensors; `PlanarWorld` and `KinematicDiffDriveRobot`, for tests and the first example. Example
+     `first_robot_app` on the existing `Runner`. Nothing existing changes. bitsim PR #397.
    - 1b. The Chrono world; `CHRONO_DiffDriveRobot` gives its sensors `SIM` backends on it; the
-     `CHRONO_` sensor backends go, with `"CHRONO"` kept as a synonym in robot files. Breaking, a
-     major version. The Chrono examples must give the same results as before, which their tests and
+     `CHRONO_` sensor backends go. Robot files do not change: they already say `"SIMULATION"`.
+     Breaking for code that builds `CHRONO_` backends itself, a major version. The Chrono examples must give the same results as before, which their tests and
      smoke runs check.
 2. **The simulator.** Tasks, typed topics, processes, the two executors, cores with the `FIFO`,
    `ROUND_ROBIN` and `NORMAL` policies, clocks, the event queue, the trace and the report, with the
-   plant interface and the kinematic plant. Tests on schedules worked out by hand: the classic
+   plant interface, the Chrono plant, and the kinematic plant for the tests. Tests on schedules worked out by hand: the classic
    rate-monotonic task sets whose response times are known, round-robin slices, and fair shares by
    `nice` value.
    Examples `multi_rate_sensors`, `processes_and_messages`, `cpu_overload`.
 3. **Ease of use.** The stack file and the task registry, `AppTask`, chains, the Gantt chart script,
    clock correction. Examples `clock_sync`, `navigation_stack`.
-4. **The Chrono plant**: the `Plant` around `CHRONO_DiffDriveRobot`, whose world exists since 1b.
-5. **Real execution** on threads, processes and the board. Example `stack_on_the_board`.
+4. **Real execution** on threads, processes and the board. Example `stack_on_the_board`.
 
 ## Decided
+
+- **The robot's dynamics come from Chrono**, the 3D multibody engine. bitsim writes no physics model of
+  the robot's body; the kinematic robot is for tests and the first example only.
 
 - **Name and place**: `bitsim::runtime`, in `src/bitsim/runtime`. One runtime, of which the `Runner`
   is the simple case.
