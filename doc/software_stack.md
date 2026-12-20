@@ -1,8 +1,10 @@
 \page bitsim_software_stack_guide Simulating a robot's software stack
 
-**Status: planned.** This guide describes what bitsim will offer once the phases of
-\ref bitsim_software_stack_design "the design note" are done; the code samples show the planned
-interface, which may still change. The concepts hold regardless.
+**Status: partly built.** The ideal computer exists: a `RobotApp` on the `Runner`, shown by the
+example `first_robot_app`, whose window and trace show the ticks, the clocks, the sensors read and
+every decision. The stack simulator is planned, in the phases of
+\ref bitsim_software_stack_design "the design note"; its code samples show the planned interface,
+which may still change. The concepts hold regardless.
 
 A robot's behaviour depends on its algorithms, and on the computer that runs them: when each piece
 of code runs, how long it takes, how long its data took to arrive, and which clock stamped it. This
@@ -169,8 +171,8 @@ networks, with the vocabulary of ROS 2.
 
 ## The workflow
 
-1. **Get the algorithm right on the ideal computer**: a `RobotApp` on the `Runner`, or the stack in its
-   ideal mode, where every timing model is off.
+1. **Get the algorithm right on the ideal computer**: a `RobotApp` on the `Runner`, as
+   `first_robot_app` does, or the stack in its ideal mode, where every timing model is off.
 2. **Put it on the stack**: the same tasks, with execution times, processes, cores, latencies and
    clocks. Compare with the ideal run: the difference is what timing costs.
 3. **Tune and calibrate there**: priorities and policies, rates, which process a task is in and which
@@ -277,7 +279,8 @@ up with the planner's jobs in the Gantt chart is a scheduling problem, not a con
 
 ## Examples
 
-The section `15_robot_software_stack` will show one effect an example: a first robot app on the
-ideal computer, sensors at several rates, a stack split into processes, an overloaded core, drifting
-clocks and their synchronisation, a full navigation stack compared across configurations, and the
-same stack on a board.
+The section `15_robot_software_stack` shows one effect an example. Its first,
+`first_robot_app`, exists: a robot application on the ideal computer, driving a square from
+odometry on the Chrono robot. The others come with the stack simulator: sensors at several rates, a
+stack split into processes, an overloaded core, drifting clocks and their synchronisation, a full
+navigation stack compared across configurations, and the same stack on a board.
