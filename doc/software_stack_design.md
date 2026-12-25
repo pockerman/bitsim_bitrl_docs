@@ -1,9 +1,9 @@
 \page bitsim_software_stack_design Design note: simulating a robot's software stack
 
-**Status: phases 1 and 2 are built (bitsim 18.0.0 to 21.0.0); phase 3 is next. The user-facing
-parts of phase 2 are in \ref bitsim_software_stack_guide "the guide"; the rest of this note is the
-design, the record of what changed on the way, and the plan for phases 3 and 4. When the
-architecture page is updated, its parts move there.**
+**Status: phases 1 to 3 are built (bitsim 18.0.0 to 22.1.0); phase 4, real execution, is next.
+What a user needs is in \ref bitsim_software_stack_guide "the guide"; the rest of this note is the
+design, the record of what changed on the way, and the plan for phase 4. When the architecture page
+is updated, its parts move there.**
 
 For the concepts, what a software stack is, why its timing matters and how to reason about it, see
 \ref bitsim_software_stack_guide "the guide to simulating a robot's software stack". This note is the
@@ -71,10 +71,11 @@ in one and builds its sensors on it. The `CHRONO_` sensor backends are gone. The
 and battery monitor `SIM` backends are still handed the truth by whoever runs the simulation; they
 move onto the world when an example needs them.
 
-**The stack simulator exists** (phase 2). `runtime::StackSimulation` runs tasks on cores, in
-processes, exchanging typed messages, each process with its own clock, against the Chrono robot.
-The section `15_robot_software_stack` shows it one effect an example. It is built from C++: the
-stack file, chains, `AppTask` and clock correction are phase 3.
+**The stack simulator exists** (phases 2 and 3). `runtime::StackSimulation` runs tasks on cores,
+in processes, exchanging typed messages, each process with its own clock, against the Chrono robot.
+It is built from C++ or read from a stack file; it reports chains from a sensor to the motors;
+clocks can be corrected, by NTP style tasks over topics; and a `DiffDriveApp` written for the
+`Runner` runs on it as tasks. The section `15_robot_software_stack` shows it one effect an example.
 
 The `Runner` still models an ideal computer:
 
@@ -161,11 +162,10 @@ The ideal computer stays, and the stack builds on it. A user
 4. **runs it on the board**, and compares the real trace with the simulated one.
 
 Every timing model defaults to ideal: a task takes no time, a topic has no latency and loses
-nothing, a clock is perfect. So a stack built without timings is the ideal computer. Phase 3 adds a
-switch to the stack file, `"ideal": true`, that ignores them all, so the ideal and the realistic run
-of one configuration differ by one line. Their difference
-is itself a result: what timing costs. An app written for the `Runner` moves onto the stack without a
-rewrite, through `AppTask` (see below).
+nothing, a clock is perfect. So a stack built without timings is the ideal computer. A stack file's
+switch, `"ideal": true`, ignores them all, so the ideal and the realistic run of one configuration
+differ by one line. Their difference is itself a result: what timing costs. An app written for the
+`Runner` moves onto the stack without a rewrite, through `DiffDriveAppTasks` (see below).
 
 ## The model
 
@@ -279,7 +279,21 @@ A clock can be **corrected**, which is what a synchronisation task does, NTP or 
 messages that themselves take time on their topics.
 
 As built (phase 2): a process's `ClockConfig` gives the offset, the drift in ppm and the jitter, and
-`ProcessClock` reads it. Correction is phase 3.
+`ProcessClock` reads it.
+
+As built (phase 3, #429): a task corrects its process's clock with
+`TaskContextBase::correct_clock()`, a `ClockCorrection` of a step and a change of rate in ppm. As
+what a job publishes, the correction takes effect when the job finishes. The clock is a line in
+pieces and keeps them all, so `ProcessClock::at(t)` gives what it showed at any time of the run.
+The process's periodic tasks are timers on its own clock: after a correction they are released by
+the corrected clock, so a step forward skips the releases it jumps over and a step back delays the
+next. A message also carries `received`, the subscriber's clock when it arrived, the receive stamp a
+network stack gives a packet. NTP over topics is three tasks, in `runtime/clock/tasks/`:
+`ClockSyncRequestTask`, periodic, sends requests stamped \f$t_1\f$; `ClockSyncServerTask`, woken by
+them, answers with \f$t_2\f$, their arrival, and \f$t_3\f$; `ClockSyncClientTask`, woken by the
+answers, measures \f$\theta = ((t_2 - t_1) + (t_3 - t_4)) / 2\f$ and steps the clock by it, and with
+`correct_rate` also changes its rate by the drift measured since its last step. The client drops an
+answer to a request sent before its last correction, which would measure that correction too.
 
 ### The plant, the sensors and the motors
 
@@ -329,8 +343,24 @@ the same every time.
 As built (phase 2): `StackReport` holds the trace, `write_trace()` writes it, and per task, topic
 and core the statistics above, except release jitter, which is the start delay. `chart()` draws a
 text Gantt chart of an interval, and `summary()` a table of every task, core and topic. Per task it
-also keeps the age of the data behind each input. Chains, percentiles of data age, the Gantt
-script and observers are phase 3.
+also keeps the age of the data behind each input.
+
+As built (phase 3, #427, #429): a **chain** is a path of topics, `/imu`, `/pose`, `/cmd_vel`, given
+by `add_chain(ChainConfig)` or the stack file's `"chains"`. A message on its first topic is a
+reading; a job that reads chain messages passes the oldest and the newest reading behind them to
+what it publishes on the next topic; a read of the last topic is an end. The **end-to-end latency**
+of a reading is from the reading to the first end whose newest reading is as new as it or newer, so
+a reading overtaken by a newer one, dropped or skipped by a `latest()`, counts the wait: the
+reaction time of the literature on cause-effect chains. The **data age** of an end is from the
+oldest reading behind it to the read. `StackReport::chains` gives them, with mean, maximum and
+percentiles, and `summary()` a table of chains when there are any. A chain's links are checked
+when the run starts, once the tasks have subscribed and advertised. `StackReport::processes` gives
+each process's clock, and the summary a table of the corrections when a clock was corrected. The
+**Gantt chart** is `bitsim.stack_trace`, plain Python in the bitsim package, which needs no
+bindings: it reads the trace's CSV and draws a lane per task, running in its core's colour, ready
+in grey, missed deadlines in red; `python -m bitsim.stack_trace trace.csv --output gantt.png`.
+Observers of the robot during a run are not built: the caller reads the robot between two
+`run_until()`.
 
 ## How it looks in code
 
@@ -400,49 +430,86 @@ std::cout << report.summary();
 done, and `report()` gives the report so far. The examples of phase 2 read their parameters, the
 timings, the policies and the runs, from a JSON file of their own, which `--config` replaces.
 
-**Phase 3: the stack in a file**, next to the robot file. A sketch:
+**The stack in a file** (phase 3, #425). The same stack, and more, as the examples
+`end_to_end_latency`, `clock_sync` and `navigation_stack` read it:
 
 ```json
 {
   "ideal": false,
-  "cores": [ {"name": "core0"}, {"name": "core1"} ],
+  "cores": ["core0", "core1"],
+  "plant_step": 0.005,
   "processes": [
     {"name": "drivers", "core": "core0", "executor": "THREAD_PER_TASK",
-     "policy": "FIFO", "priority": 90, "clock": {"offset": 0.0, "drift_ppm": 0.0}},
+     "policy": "FIFO", "priority": 90},
     {"name": "control", "core": "core0", "executor": "SINGLE_THREADED",
      "policy": "FIFO", "priority": 80, "clock": {"offset": 0.002, "drift_ppm": 40.0}},
     {"name": "navigation", "core": "core1", "executor": "THREAD_PER_TASK",
      "policy": "NORMAL", "nice": 0}
   ],
-  "tasks": [
-    {"name": "imu_driver", "type": "sensor", "sensor": "IMU", "process": "drivers",
-     "period": 0.005, "priority": 90, "execution": {"constant": 0.0002}, "publishes": "/imu"},
-    {"name": "ekf", "type": "ekf", "process": "control", "triggers": ["/imu"],
-     "execution": {"uniform": [0.0005, 0.0015]}},
-    {"name": "planner", "type": "planner", "process": "navigation", "period": 1.0,
-     "execution": {"normal": {"mean": 0.08, "std_dev": 0.02, "min": 0.04, "max": 0.2}},
-     "deadline": 1.0}
-  ],
   "topics": [
-    {"name": "/imu", "depth": 20, "latency": {"same_process": 0.0, "same_core": 0.00005,
-                                              "other_core": 0.0002}}
+    {"name": "/imu", "depth": 20,
+     "latency": {"same_process": 0.0, "same_core": 0.00005, "other_core": 0.0002}}
   ],
-  "chains": [ {"name": "imu_to_motors", "topics": ["/imu", "/pose", "/cmd_vel"]} ]
+  "tasks": [
+    {"name": "imu_driver", "process": "drivers", "type": "sensor", "sensor": "IMU",
+     "publishes": "/imu", "period": 0.005, "priority": 90, "execution": {"constant": 0.0002}},
+    {"name": "ekf", "process": "control", "type": "ekf", "triggers": ["/imu"],
+     "execution": {"uniform": [0.0005, 0.0015]}},
+    {"name": "planner", "process": "navigation", "period": 1.0, "deadline": 1.0,
+     "execution": {"normal": {"mean": 0.08, "std_dev": 0.02, "min": 0.04, "max": 0.2}}}
+  ],
+  "chains": [ {"name": "imu_to_pose", "topics": ["/imu", "/pose"]} ]
 }
 ```
 
-Tasks named by `"type"` are built by a registry, as sensors and execution-time models are built by
-type today; the library registers its tasks (`"sensor"`, `"diff_drive_odometry"`,
-`"diff_drive_command"`), and the application its own (`"ekf"`, `"planner"`). Then the run is
+`"topics"` and `"chains"` are optional; a topic not listed has the defaults. A key an entry does not
+take is an error that names the entry and the keys it takes, so a misspelt `"perido"` is not
+silently ignored. The readers of each configuration are public, in `stack_file.h`. Tasks named by
+`"type"` are built by the `TaskRegistry`, as sensors and execution-time models are built by type,
+and each type declares its own keys; a task with no type, the planner above, only takes time on its
+core. The library registers
+
+| `"type"` | Its keys | Task |
+| -------- | -------- | ---- |
+| `sensor` | `sensor`, `publishes` | `SensorTask` |
+| `diff_drive_odometry` | `publishes` | `DiffDriveOdometryTask` |
+| `diff_drive_command` | `subscribes` | `DiffDriveCommandTask` |
+| `clock_sync_request` | `request`, `client` | `ClockSyncRequestTask` |
+| `clock_sync_server` | `request`, `response` | `ClockSyncServerTask` |
+| `clock_sync_client` | `response`, `client`, `correct_rate` | `ClockSyncClientTask` |
+| `diff_drive_app_sensors` | `app`, `subscribes` | a sensor task of a `DiffDriveAppTasks` |
+| `diff_drive_app_step` | `app`, `odometry`, `command` | the step task of a `DiffDriveAppTasks` |
+
+and an application registers its own (`"ekf"` above) with `TaskRegistry::register_type()`. What
+JSON cannot describe, the robot, the plant and the applications, comes in a `StackContext`:
 
 ```cpp
-auto sim = StackSimulation::from_file("stack.json", plant, {.seed = 42});
+StackContext context;
+context.robot = robot;
+context.plant = std::make_shared<CHRONO_DiffDrivePlant>(system, robot);
+context.apps["navigation"] = std::make_shared<DiffDriveAppTasks>(app, robot);
+
+auto sim = StackSimulation::from_file("stack.json", context, {.seed = 42});
 const auto report = sim.run(60.0);
+const auto ekf = sim.task<EkfTask>("ekf"); // a task the file built, by its name
 ```
 
-An existing `RobotApp` runs in it unchanged through an adapter, `AppTask`: its `on_sensors()` is
-triggered by the sensor topics and its `step()` is a periodic task, so an application written for the
-`Runner` can be given execution times and a process without a rewrite.
+**A `RobotApp` on the stack** (phase 3, #431). `DiffDriveAppTasks`, the adapter this note called
+`AppTask`, makes the tasks of a `DiffDriveApp` written for the `Runner`, unchanged:
+
+- **sensor tasks**, `sensor_task(topics)`, woken by their topics. For each reading that arrived, in
+  arrival order, the task puts its values back in the sensor, `SensorBase::set_values()`, and calls
+  `on_sensors({sensor}, stamp)`: `t` keeps the `Runner`'s meaning, the time the sensor was read. An
+  app can have several, each with its own topics and execution time, as a program has a thread per
+  sensor: a scan then costs what a scan costs, and an IMU sample what a sample costs.
+- **the step task**, `step_task({odometry, command})`, periodic with the app's control period. It
+  calls `step()` with a robot over topics: `odometry()` is the newest pose that arrived, and
+  `set_velocity()` and `stop()` publish a `DiffDriveVelocityCmd`. The robot can be commanded only in
+  a job.
+
+Once the app is `done()`, its tasks no longer call it. A `SensorReading` names its sensor, so a sensor
+task needs only its topics. The adapter is for the differential drive, since its robot over topics is
+a `DiffDriveInterfaceBase`; another kind of robot gets its own.
 
 ## Running the same tasks for real
 
@@ -487,10 +554,14 @@ world.
 | ---- | ------ | --------------------- | ------ |
 | `RobotApp`, `Runner`, `Clock`, `SimulationClock`, `RealTimeClock` | none; the `Runner` stays the simple case: one process, one core, no execution times | no | |
 | `runtime`, new | `TaskBase`, `TaskContextBase`, `Publisher`, `Subscription`, `Message`; `StackSimulation`, its event queue, cores, processes, executors and clocks, in `runtime/impl`; the configurations `CoreConfig`, `ProcessConfig`, `TaskConfig`, `TopicConfig`, `ClockConfig`; `ExecutionTimeBase` and its models; `PlantBase`; `SensorTask`, `DiffDriveOdometryTask`, `DiffDriveCommandTask`; `StackReport` | no, all new | done, phase 2 |
-| `runtime`, new | `AppTask`; chains; the stack file and the task registry; clock correction | no, all new | phase 3 |
+| `runtime`, new | the stack file, `StackSimulation::from_file()`, its readers in `stack_file.h`, `TaskRegistry` and `StackContext` (#425); chains, `ChainConfig` and `ChainStats` (#427); `ClockCorrection`, `correct_clock()`, `Message::received`, the NTP tasks and `ProcessStats` (#429); `DiffDriveAppTasks` (#431) | no, all new | done, phase 3 |
+| `runtime/clock`, moved | `clock.h` (`Clock`, `SimulationClock`, `RealTimeClock`) and `process_clock.h` in `runtime/clock/`, with the NTP tasks in `runtime/clock/tasks/`; types and namespace unchanged | **yes**: two include paths (#429) | done, 22.0.0 |
+| `sensors` | `SensorBase::set_values()`, values taken as if the sensor had read them; `SensorReading::sensor` | no | done (#431) |
+| `worlds` | `add_chrono_box_world()`, a `BoxWorld`'s walls and obstacles as fixed Chrono boxes | no | done (#431) |
+| `bitsim.stack_trace`, Python | the trace read back and drawn as a Gantt chart; plain Python, no bindings | no | done (#427) |
 | `control/cmds`, moved | the command messages, `DiffDriveVelocityCmd` and `RCCommand`, in `bitsim::control::cmds`: the topics' messages, apart from the controllers | **yes**: their headers and namespace moved (#421) | done, 21.0.0 |
 | `systems`, new | `setup_chrono_system()`, `setup_chrono_solver()`: a Chrono system set up from a config, for the examples and the worlds | no | done (#415) |
-| `utils/io` | `JSONFileReader::get_positive()` and `get_not_negative()`, checked reads for the examples' configurations | no | done (#421) |
+| `utils/io` | `JSONFileReader::get_positive()` and `get_not_negative()`, checked reads for the examples' configurations (#421); `get_optional<T>()`, a value or none, for the stack file's optional keys (#425) | no | done |
 | `worlds`, new | `WorldBase`, the truth a simulated sensor asks for: a body's state, ray casts, the floor, gravity; `SensorMount`, a world and a body; `CHRONO_World`, the world of a Chrono system, with the ray casts of the old `chrono_ray_cast` | no | done, 18.0.0 |
 | `sensors/backends` | `SIM` backends on a world for the IMU, the lidar, the infrared and the ultrasonic sensors, with their errors in `sensor_errors.h` | **yes**: the `CHRONO_` sensor backends went, and the backends' `create()` takes a world and a body. A major version | done, 18.0.0 |
 | `sensors/backends` | GPS, magnetometer and battery monitor take the truth from the world instead of being handed it | **yes**, for code that calls `SIM_GPSBackend::update()` | when an example needs it |
@@ -501,7 +572,7 @@ world.
 | `runtime`, new, Chrono only | `CHRONO_DiffDrivePlant`, around `CHRONO_DiffDriveRobot` and its system; it lives in `runtime`, built only with Chrono, next to the tasks that drive it | no | done, phase 2 |
 | `distributed` | the transports are reused for real execution; `LossyTransport`, which delays in wall time, is not used in simulation, where latency is simulated | no | phase 4 |
 | `cosim` | unchanged; a plant made of coupled subsystems could later be a `CoSimulation` | no | |
-| `utils/concurrency` | `parallel_map` runs many stack simulations at once, to compare configurations | no | phase 3 |
+| `utils/concurrency` | unchanged: `parallel_map` runs many stack simulations at once, each with its own Chrono system, to compare configurations (`navigation_stack`) | no | done, phase 3 |
 
 ### What changes in the pictures
 
@@ -521,19 +592,22 @@ world.
 
 ### Downstream
 
-- **Phase 2 is done, so bitrl, bitsim_ros2 and the pages of this site move to bitsim 21 now**,
-  together:
+- **Phases 2 and 3 are done, so bitrl, bitsim_ros2 and the pages of this site move to bitsim 22
+  now**, together:
   - **bitrl**: its robot files already say `"SIMULATION"` and its `set_floor()` calls still work.
     `multi_robot_navigation` needs `euler_step`, from an earlier bitsim change;
     `mcts_line_following` needs `control::cmds::DiffDriveVelocityCmd`, in
     `bitsim/control/cmds/diff_drive/diff_drive_velocity_cmd.h`. Later, an environment around a
     stack simulation would let an agent learn with realistic delays: `StackSimulation::run_until()`
     keeps that possible.
-  - **bitsim_ros2** uses `DiffDriveIO`, now `DiffDriveInterfaceBase`. It does not use the commands.
+  - **bitsim_ros2** uses `DiffDriveIO`, now `DiffDriveInterfaceBase`, and includes
+    `bitsim/runtime/clock.h`, now `bitsim/runtime/clock/clock.h` (in `bitsim_diff_drive_sim.cpp` and
+    `test_bridge.cpp`). It does not use the commands.
   - **This site**: the architecture pages and the maps guide still name the `CHRONO_` sensor
     backends and the old interface names.
 - **Python bindings** do not cover the runtime; the stack simulator, being core-only apart from its
-  plant, is a good candidate once phase 3 has settled its interface. `bitsim.control.RCCommand`
+  plant, is a good candidate now that phase 3 has settled its interface. The Gantt chart,
+  `bitsim.stack_trace`, is already Python, and needs no bindings. `bitsim.control.RCCommand`
   kept its Python name through the move to `control::cmds`.
 - **bitsim_ros2**: the concepts map one to one, node to process, topic to topic, executor to
   executor, depth to QoS depth. A stack file could later be generated from, or turned into, a ROS 2
@@ -553,13 +627,17 @@ existing example changed. The first three need no robot; the others run on the C
 | `multi_rate_sensors` | sensor tasks at 200, 50 and 10 Hz on the Chrono robot, an estimator triggered by the IMU; stamps and data age | done, 2d |
 | `processes_and_messages` | the square-driving stack in one process, then in three on one core and on two; the latency of each topic and from the controller to the wheels | done, 2d |
 | `cpu_overload` | a mapper sharing the stack's core: above the controller, below it, overloading the core, and with both processes `NORMAL`; which deadlines are missed first, and what the robot feels | done, 2d |
-| `clock_sync` | two processes whose clocks drift apart; an estimator that fuses mis-stamped data; a synchronisation task that fixes it | phase 3 |
-| `navigation_stack` | the full stack from a stack file: localisation, mapping, planning, control and a mission state machine across several goals; chains; then many configurations compared at once with `parallel_map` | phase 3 |
+| `end_to_end_latency` | chains: three stack files that differ only in the controller, every 20 ms, every 20 ms 2.5 ms after the IMU, and woken by every pose; their latencies, data ages and Gantt charts. No robot | done, 3b |
+| `clock_sync` | a camera process 12 ms behind the robot's clock and 150 ppm slow; a fusion task pairing each image with the IMU reading nearest its stamp; no sync, NTP steps, steps and rate, and an asymmetric path. No robot | done, 3c |
+| `navigation_stack` | a navigation app, EKF, occupancy map, Theta*, pure pursuit and a mission state machine, across the warehouse to four goals, from four stack files run at once with `parallel_map`: the ideal computer, one thread with a 12 ms scan, one thread with a 60 ms scan, a thread per task | done, 3d |
 | `stack_on_the_board` | the navigation stack run for real on the board, and its trace compared with the simulated one | phase 4 |
 
 `cpu_overload` changed from the plan: a mapper, a task with no code, takes the place of a planner,
 and runs 4 and 5 show the overload under `FIFO` and `NORMAL` instead of moving the planner to
-another core, which `processes_and_messages` already shows.
+another core, which `processes_and_messages` already shows. `end_to_end_latency` was not planned:
+chains needed an example of their own before `navigation_stack`, and it is the first to read stack
+files. `navigation_stack` plans on the known warehouse, not on the map it builds, which it scores at
+the end.
 
 ## Phases
 
@@ -599,9 +677,36 @@ them possible.
      plant steps every 5 ms; a step of 1 ms made `multi_rate_sensors` take four minutes.
    - **The examples read their parameters from JSON**, with `--config` for another file, so a run
      can be changed without compiling. The stack file of phase 3 generalises it.
-3. **Ease of use**, next; a split is proposed below. The stack file and the task registry, `AppTask`,
-   chains, the Gantt chart script, clock correction. Examples `clock_sync`, `navigation_stack`.
-4. **Real execution** on threads, processes and the board. Example `stack_on_the_board`.
+3. **Ease of use.** Done, bitsim 21.1.0 to 22.1.0:
+   - 3a. **The stack file and the task registry** (#425): `StackSimulation::from_file()` and
+     `from_json()`, the readers in `stack_file.h`, `TaskRegistry`, `StackContext`, the `"ideal"`
+     switch, `task<T>(name)`. No example: the later ones use it.
+   - 3b. **Chains and the Gantt chart** (#427): `add_chain()` and `"chains"`, end-to-end latency
+     and data age in the report; `bitsim.stack_trace`. Example `end_to_end_latency`.
+   - 3c. **Clock correction** (#429, breaking: the clock headers moved to `runtime/clock/`):
+     `correct_clock()`, `Message::received`, the NTP request, server and client tasks. Example
+     `clock_sync`.
+   - 3d. **A `RobotApp` on the stack** (#431): `DiffDriveAppTasks`, `StackContext::apps`,
+     `SensorBase::set_values()`, `add_chrono_box_world()`. Example `navigation_stack`.
+
+   Learnt in phase 3:
+   - **A chain's latency is mostly waiting, not computing.** In `end_to_end_latency` the controller's
+     work is the same in the three runs; releasing it 2.5 ms after the IMU cuts the median latency
+     from 13.7 to 10.0 ms, and waking it on every pose to 3.7 ms, for four times the core.
+   - **A synchronisation client is two tasks.** One periodic task reading the answers at its next
+     job corrected an offset measured a period earlier, and with `correct_rate` that delay in the
+     loop made the corrections oscillate. A real client is two callbacks, a timer and a socket, so
+     the library's is too: the request task and the client task.
+   - **An asymmetric path stays on the clock.** NTP assumes the two ways take as long; with a request
+     of 3 ms and an answer of 0.5 ms, half the difference, 1.25 ms, is left, and `clock_sync` pairs
+     a third of its images with the wrong IMU reading.
+   - **A job's code runs when it starts**, so a long job delays what it publishes, not what it
+     takes in. In `navigation_stack` a scan of 60 ms in the app's thread holds the IMU samples back
+     by up to 56 ms; but in a thread per task the scan is folded into the app when its job starts,
+     as with 12 ms, so runs 2 and 4 come out identical. Jobs in segments would separate them.
+   - **At the robot's speed the mission barely changes**: at 0.35 m/s, delays of tens of
+     milliseconds move the robot by millimetres; all four runs reach the four goals.
+4. **Real execution** on threads, processes and the board, next. Example `stack_on_the_board`.
 
 ## Decided
 
@@ -635,20 +740,26 @@ them possible.
   the command messages in `control::cmds`.
 - **Examples read a JSON file of their own**, `<name>.json`, copied next to the executable, and take
   `--config <file>`.
+- **Phase 3 as built**: the split into 3a to 3d; the application's own task types in the static
+  `TaskRegistry`, as for sensors, with `task<T>(name)` to get them back; a misspelt key an error;
+  optional keys read as `std::optional`; periodic tasks as timers on their process's clock, so they
+  follow its corrections; the NTP client as two tasks; the adapter named `DiffDriveAppTasks`, several
+  sensor tasks and a step task, putting the arrived values back in the robot's sensors; the clock
+  code in `runtime/clock/`.
 
 ## Decisions to make
 
-- **The split of phase 3**, proposed:
-  - 3a. **The stack file and the task registry**: `StackSimulation::from_file()`, cores, processes,
-    topics and tasks from JSON; tasks built by `"type"`, the library's registered; the `"ideal"`
-    switch. Tests on stacks read from strings. No new example: `navigation_stack` uses it.
-  - 3b. **Chains and the Gantt script**: chains declared in the stack, with end-to-end latency and
-    data age in the report; a Python script that draws the trace's CSV as a Gantt chart.
-  - 3c. **Clock correction**: a process's clock corrected at run time, and a synchronisation task,
-    NTP style, over topics. Example `clock_sync`.
-  - 3d. **`AppTask`**, a `RobotApp` as tasks, and the example `navigation_stack`, with many
-    configurations compared by `parallel_map`.
+- **The split of phase 4**, to be proposed: what a real `TaskContextBase` needs, the launcher of
+  the processes, and how far the first PR goes (threads in one program on a laptop, or processes on
+  the board).
+- **Timers on a monotonic clock.** On Linux a timer on `CLOCK_MONOTONIC` is slewed, never stepped;
+  the simulator's periodic tasks follow their process's clock, steps included. A switch per process
+  can come if an example needs it.
+- **Jobs in segments**, which read and write in between, would tell a long job that takes its input
+  late from one that publishes late (runs 2 and 4 of `navigation_stack`).
+- **A `DiffDriveMap` without a line track.** `navigation_stack` gives its EKF a small placeholder
+  track, since `DiffDriveMap` needs one; a map of obstacles alone would be a small library change.
 - **The ChronoSystem wrapper** (bitsim #419), hiding Chrono's types from the examples, is discussed
-  apart; phase 3 does not wait for it.
+  apart.
 
 New ones will be added here as the phases go.
