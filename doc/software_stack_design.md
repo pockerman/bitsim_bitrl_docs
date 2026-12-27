@@ -1,8 +1,8 @@
 \page bitsim_software_stack_design Design note: simulating a robot's software stack
 
 **Status: phases 1 to 3 are built (bitsim 18.0.0 to 22.1.0), and 4a, a stack run for real on the
-threads of one program (22.1.1). 4b, the stack's processes as real ones, is designed here, for
-review, and not built. What a user needs is in \ref bitsim_software_stack_guide "the guide"; the
+threads of one program (22.1.1). 4b, the stack's processes as real ones, is designed here and not
+built yet. What a user needs is in \ref bitsim_software_stack_guide "the guide"; the
 rest of this note is the design, and the record of what changed on the way. When the architecture
 page is updated, its parts move there.**
 
@@ -602,12 +602,22 @@ MessageRegistry::register_type<DiffDriveVelocityCmd>(
 
 `distributed::Transport` is what is needed: send bytes to the other participants, receive theirs.
 Each process of the stack is a participant, and drops the messages of topics it does not subscribe to
-by the topic's name, before decoding the value. Two implementations fit:
+by the topic's name, before decoding the value.
 
-| | One way, idle computer: median, 95 % | Needs |
-| - | ------------------------------------- | ----- |
-| a Unix datagram socket, new | 0.12 ms, 0.15 ms | nothing |
-| MQTT, `MQTT_Transport` | 0.63 ms, 0.78 ms | a broker running, and bitsim built with MQTT |
+A run should use what the robot's stack uses, or it measures something else. So the transport is part
+of the stack file, and **MQTT is the default**: it is what bitsim's boards speak, and it reaches other
+computers later. A Unix socket is there for a stack that uses sockets, and for a computer without a
+broker:
+
+```json
+"transport": {"type": "mqtt", "broker": "tcp://localhost:1883"}
+"transport": {"type": "unix_socket"}
+```
+
+| `"type"` | Class | Needs | One way, idle computer: median, 95 % |
+| -------- | ----- | ----- | ------------------------------------- |
+| `"mqtt"`, the default | `MQTT_Transport`, there already | a broker running, and bitsim built with MQTT | 0.63 ms, 0.78 ms |
+| `"unix_socket"` | `UnixSocketTransport`, new in `distributed` | nothing: also for the tests of the core build | 0.12 ms, 0.15 ms |
 
 Measured on a laptop, 1000 messages of 200 bytes at 200 Hz between two processes on a core each, the
 broker on a third. Both had single messages of 14 to 43 ms, on a system without real-time policies.
@@ -615,17 +625,22 @@ With busy programs of normal policy on its core the broker was not slower but fa
 median: the core no longer went to sleep between messages. What a `FIFO` thread on the broker's core
 does to it was not measured; by its policy, it holds the broker back for as long as it runs.
 
-**Proposed: the Unix socket on one computer**, `UnixSocketTransport`, new in `distributed`. It is
-five times faster on an idle computer, adds no third process that the stack file does not describe,
-and is tested in the core build, without a broker. `MQTT_Transport` stays for a stack over two
-computers, later: the runner takes any `Transport`. This changes what this note planned, MQTT between
-all processes.
+- The types are a registry, as the tasks' are: `TransportRegistry::register_type()` adds another. A
+  type has its own keys, and a misspelt one is an error.
+- One transport serves the whole stack. Inside a process a topic stays a queue in memory, whichever it
+  is. The simulation ignores the entry, as a `StackRunner` with all the processes in one program does:
+  the simulation's latencies are the topics' own.
+- The transport is made in each child, since an MQTT client starts threads, and each run has a name of
+  its own on the broker, so that two runs do not hear each other.
+- The broker is not started by the launcher. Without one, or in a build without MQTT, the run throws
+  before it starts, and says so; it does not change to a socket by itself. The broker is a process the
+  stack file does not describe, and its time is part of the latencies measured.
 
 Each process has one more thread, which receives and hands each message to the queues of its tasks. It
 has the highest priority of the process's threads, since a message it does not take in time delays
 the task that waits for it. The simulation has no such thread: its cost is in the topic's latency. A
-socket whose reader does not keep up is full, and a message that does not fit is lost and counted, in
-`TopicStats::n_lost`; the sender never waits.
+message can be lost, on MQTT at quality of service 0 or in a socket whose reader does not keep up; the
+sender never waits. The gaps in a publisher's numbers count them, in `TopicStats::n_lost`.
 
 #### The launcher
 
@@ -651,7 +666,7 @@ report. In each, a `StackRunner` runs that process's tasks.
   context for a process, called in the child, and not a context. It gives the drivers the robot and
   the rest nothing.
 - **Starting together.** Each child sets up its tasks and tells the launcher what they publish and
-  read, with the types' names. The launcher checks what a runner checks alone, the types on each
+  read, with the types' names, on a socket pair to the launcher and not on the transport. The launcher checks what a runner checks alone, the types on each
   topic and the links of each chain, over the whole stack. Then it gives every child the same time 0
   on the computer's steady clock, which all processes share, a little ahead.
 - **One report.** At the end each child sends its report. The tasks, cores and topics are put
@@ -674,11 +689,12 @@ the first estimate.
 1. **Scheduling in the `StackRunner`**: `"cpu"`, the option, the threads' names. Tests of the checks,
    and of pinning and nice values, which need no rights; the real-time policies are tested where the
    limits allow them and skipped elsewhere, saying so. No example of its own.
-2. **Messages and transport**: `MessageRegistry`, the library's types, `UnixSocketTransport`, and a
-   `StackRunner` that runs one process of a stack over a `Transport`.
+2. **Messages and transport**: `MessageRegistry`, the library's types, `"transport"` and its
+   registry, `UnixSocketTransport`, and a `StackRunner` that runs one process of a stack over a
+   `Transport`. The same tests run over both transports, the MQTT ones where there is a broker.
 3. **The launcher**: `StackLauncher`, the merged report, the failures. Example `stack_in_processes`: the
    stack of `simulated_and_real` with its processes real, its latencies measured and given to the
-   simulation, and a run in which one process crashes.
+   simulation, over MQTT and over sockets, and a run in which one process crashes.
 
 #### Not in 4b
 
@@ -731,8 +747,8 @@ world.
 | `SensorManager` | unchanged; in a stack it is the registry of the robot's sensors, and the sensor tasks schedule the reads instead of `update()` | no | |
 | `runtime`, new, Chrono only | `CHRONO_DiffDrivePlant`, around `CHRONO_DiffDriveRobot` and its system; it lives in `runtime`, built only with Chrono, next to the tasks that drive it | no | done, phase 2 |
 | `runtime`, new | `StackRunner`, `TaskStats::execution_times`; inside, `impl::StackModel` and `impl::TaskContext`, shared with the simulation, whose errors now start with "Stack:" | no | done, 4a (22.1.1) |
-| `runtime`, new | `"cpu"` in a `CoreConfig`, `MessageRegistry`, `StackLauncher` | no | 4b |
-| `distributed` | `UnixSocketTransport`, new; `MQTT_Transport` for a stack over several computers. `LossyTransport`, which delays in wall time, is not used in simulation, where latency is simulated | no | 4b |
+| `runtime`, new | `"cpu"` in a `CoreConfig`, `MessageRegistry`, `TransportRegistry` and the stack file's `"transport"`, `StackLauncher` | no | 4b |
+| `distributed` | `MQTT_Transport`, unchanged, is a stack's default transport; `UnixSocketTransport`, new, the other. `LossyTransport`, which delays in wall time, is not used in simulation, where latency is simulated | no | 4b |
 | `cosim` | unchanged; a plant made of coupled subsystems could later be a `CoSimulation` | no | |
 | `utils/concurrency` | unchanged: `parallel_map` runs many stack simulations at once, each with its own Chrono system, to compare configurations (`navigation_stack`) | no | done, phase 3 |
 
@@ -917,6 +933,10 @@ them possible.
   the command messages in `control::cmds`.
 - **Examples read a JSON file of their own**, `<name>.json`, copied next to the executable, and take
   `--config <file>`.
+- **4b**: a stack's processes talk over MQTT by default, or over a Unix socket, by the stack file; a
+  process is started with `fork()`, and a function makes its context in it; scheduling is off unless
+  asked for, and then what cannot be applied is an error; when a process dies the stack stops, and
+  restarting comes later.
 - **4a as built**: threads in one program before real processes, the reverse of the first plan, so that
   the runner could be tested without a launcher or a transport. Periodic tasks follow their
   process's clock with its corrections, as in the simulation.
@@ -929,11 +949,6 @@ them possible.
 
 ## Decisions to make
 
-- **For 4b**, each with what this note proposes:
-  - the transport on one computer: a Unix socket, instead of the MQTT planned before;
-  - how a process starts: `fork()` of the program, with a function that makes its context;
-  - scheduling that cannot be applied: an error, not a warning; and off unless asked for;
-  - when a process dies: stop the stack; restarting comes later.
 - **Timers on a monotonic clock.** On Linux a timer on `CLOCK_MONOTONIC` is slewed, never stepped;
   the simulator's periodic tasks follow their process's clock, steps included. A switch per process
   can come if an example needs it.
