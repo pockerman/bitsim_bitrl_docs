@@ -22,6 +22,8 @@
       <tab type="user" visible="yes" url="@ref bitsim_examples_parallel" title="11. Parallel computing"/>
       <tab type="user" visible="yes" url="@ref bitsim_examples_distributed" title="12. Distributed simulation"/>
       <tab type="user" visible="yes" url="@ref bitsim_examples_cosim" title="13. Co-simulation"/>
+      <tab type="user" visible="yes" url="@ref bitsim_examples_fem" title="14. Finite elements"/>
+      <tab type="user" visible="yes" url="@ref bitsim_examples_software_stack" title="15. The robot's software stack"/>
       <tab type="user" visible="yes" url="@ref bitsim_examples_course" title="The robotics course"/>
     </tab>
     <tab type="user" visible="yes" url="@ref bitsim_architecture" title="Architecture"/>
