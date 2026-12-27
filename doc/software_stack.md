@@ -1,11 +1,10 @@
 \page bitsim_software_stack_guide Simulating a robot's software stack
 
-**Status: the stack simulator is built** (bitsim 22.1.0): tasks, processes, executors, the Linux
+**Status: the stack simulator is built** (bitsim 22.1.1): tasks, processes, executors, the Linux
 policies, cores, typed topics, clocks and their correction, the Chrono robot, the stack in a file,
 chains, a Gantt chart of the trace, and a `RobotApp` run as tasks, with the examples of the section
-`15_robot_software_stack`. Still to come, in phase 4 of
-\ref bitsim_software_stack_design "the design note": the same tasks run for real, on threads,
-processes and the board.
+`15_robot_software_stack`. The same tasks also run for real, on threads. Still to come, in phase 4 of
+\ref bitsim_software_stack_design "the design note": real processes, and the board.
 
 A robot's behaviour depends on its algorithms, and on the computer that runs them: when each piece
 of code runs, how long it takes, how long its data took to arrive, and which clock stamped it. This
@@ -334,6 +333,26 @@ answers, and `clock_sync_client`, which steps the clock by the offset it measure
 the two ways take as long: what the request takes longer than the answer, half of it stays on the
 clock.
 
+### Running it for real
+
+A `StackRunner` runs the same stack file and the same tasks on threads of your computer, in real time,
+and gives the same report:
+
+```cpp
+auto runner = StackRunner::from_file("stack.json", StackContext{}, StackRunnerOptions{});
+const auto report = runner->run(5.0);
+report.task("planner").execution_times; // the CPU time of every job [s]
+```
+
+Use it to replace guessed execution times by measured ones: `{"samples": [...]}` as a task's
+`"execution"` replays them in the simulation, where periods, threads and priorities are quick to try.
+\ref bitsim_example_simulated_and_real does this. Measure on the computer the stack will run on: a
+laptop's times are not a board's.
+
+The tasks run at the same time as each other, so what they share other than topics needs a lock. The
+latencies, losses and clock errors of the file are the simulation's only, and its cores, policies and
+priorities are not applied yet: the operating system places the threads.
+
 ## Reading the results
 
 A run's `StackReport` has
@@ -406,4 +425,7 @@ The section `15_robot_software_stack` shows one effect an example:
 10. `navigation_stack`: a navigation app, localisation, mapping, planning, control and a mission,
     across a warehouse to four goals, on four stack files compared at once with `parallel_map`.
 
-Coming with phase 4: the same stack on a board.
+11. `simulated_and_real`: a stack simulated with guessed execution times, run for real on threads, and
+    simulated again with the times measured.
+
+Coming with the rest of phase 4: the stack's processes as real ones, and the same stack on a board.
