@@ -1,9 +1,10 @@
 \page bitsim_software_stack_design Design note: simulating a robot's software stack
 
-**Status: phases 1 to 3 are built (bitsim 18.0.0 to 22.1.0); phase 4, real execution, is next.
-What a user needs is in \ref bitsim_software_stack_guide "the guide"; the rest of this note is the
-design, the record of what changed on the way, and the plan for phase 4. When the architecture page
-is updated, its parts move there.**
+**Status: phases 1 to 3 are built (bitsim 18.0.0 to 22.1.0), and 4a, a stack run for real on the
+threads of one program (22.1.1). 4b, the stack's processes as real ones, is designed here, for
+review, and not built. What a user needs is in \ref bitsim_software_stack_guide "the guide"; the
+rest of this note is the design, and the record of what changed on the way. When the architecture
+page is updated, its parts move there.**
 
 For the concepts, what a software stack is, why its timing matters and how to reason about it, see
 \ref bitsim_software_stack_guide "the guide to simulating a robot's software stack". This note is the
@@ -513,23 +514,182 @@ a `DiffDriveInterfaceBase`; another kind of robot gets its own.
 
 ## Running the same tasks for real
 
-The tasks only see a `TaskContextBase`; so a second implementation can run them for real, on a board:
+A task only sees a `TaskContextBase`, so something other than the simulation can run it. Three steps:
+threads in one program (4a, built), the stack's processes as processes of the operating system (4b),
+the board (4c).
 
-- **separate processes first**, as on a real robot: every process of the stack file is an operating
-  system process, started by a launcher, with its executor's threads; a mode with every process as a
-  thread group of one program, for debugging on a laptop, can come later;
-- every thread gets the policy and priority of the stack file, with `sched_setscheduler`, and its
-  process the core, with `sched_setaffinity`; real-time policies need the right limits, and a
-  `PREEMPT_RT` kernel to keep their promises;
-- time is the `RealTimeClock`, releases sleep;
-- topics go over the existing transports: `MQTT_Transport` between processes and machines,
-  `InProcessBus` within a process;
-- sensors and motors are the `BoardDiffDriveRobot`'s;
-- the same trace is written, from real times, so a simulated and a real run can be compared, and
-  execution times measured on the board can be fed back to the simulation.
+### 4a. Threads in one program, as built
 
-This is the last phase; the design keeps it possible by giving tasks nothing that only a simulation
-has.
+`StackRunner` takes the stack of a `StackSimulation`, the same `add_` methods, stack file and tasks,
+and runs it in real time: a thread per task, or one for a `SINGLE_THREADED` process. Its report is a
+`StackReport`, so a real run and a simulated one are compared like two simulated ones.
+
+What does not depend on simulated time moved out of the simulation, into `impl::StackModel` and
+`impl::TaskContext`: what may be added, how a message is stamped, queued and dropped, how origins and
+chains pass from what a job reads to what it publishes, the statistics. The simulation and the
+runner differ in what decides when things happen: an event queue, or threads.
+
+| In the stack file | In a simulation | In a `StackRunner` |
+| ----------------- | --------------- | ------------------ |
+| `"execution"` | the time a job takes | not used, the job's CPU time is measured; a task without code computes for that long, and with `emulate_execution` so does one with code |
+| topic `"depth"` | kept | kept |
+| topic `"latency"`, `"loss"` | modelled | not used: a topic is a queue in memory |
+| process `"clock"` | modelled | not used: every process reads the computer's steady clock. `correct_clock()` works, for that process |
+| `"core"`, `"policy"`, `"priority"`, `"nice"` | modelled | checked, not applied: 4b |
+| `"plant_step"`, a plant | steps the robot | the step is not used, and a plant is an error |
+| `"ideal": true` | no times, latencies or errors | an error |
+
+A periodic job counts as released when it was due, however late its thread woke; so the wake-up delay
+is part of its response time, and its deadline is counted from when it was due.
+
+`TaskStats::execution_times` holds the CPU time of every job, and `SampledExecutionTime` replays it.
+That closes the loop: guess, simulate, run for real, simulate with what was measured.
+
+### 4b. The stack's processes as real ones: the design
+
+Processes, and not threads, are what runs on a robot: one that crashes does not take the others with
+it, each can be restarted or given its own rights, and nothing is shared but messages. 4b makes the
+processes of the stack file real, on one computer, and applies the file's scheduling.
+
+#### Applying the scheduling
+
+A thread gets its process's policy and priority, or its task's priority, with
+`pthread_setschedparam()`, its nice value with `setpriority()`, which on Linux is a thread's own, and
+its core with `sched_setaffinity()`. This does not need processes: it goes into the `StackRunner`
+first, where it can be tested alone.
+
+- **Which CPU is `"core1"`?** The file's cores are names. An entry of `"cores"` gets an optional key,
+  `{"name": "core1", "cpu": 3}`, which the simulation ignores. Asked to apply the scheduling, a run
+  needs a `"cpu"` for every core that has a process, two cores cannot have the same, and each must
+  exist.
+- **All or nothing.** A run that cannot apply what the file says throws before it starts, and names
+  what is missing: the priority limit (`RLIMIT_RTPRIO`), the CPU. Falling back to the normal policy
+  would give numbers that look like the file's and are not. An option turns the scheduling off, as in
+  4a, and stays the default: an ordinary account may not use real-time policies, a CI runner
+  neither.
+- **What the system still does its own way**: `ROUND_ROBIN`'s slice and the `NORMAL` policy's
+  latency and granularities are settings of the kernel for the whole computer; the values of a
+  `CoreConfig` stay the simulation's. Linux also stops real-time threads after 0.95 s of each second
+  (`sched_rt_runtime_us`), which the simulation does not model: a stack that overloads a core under
+  `FIFO` leaves the threads below it a little time in a real run, and none in a simulated one.
+
+#### Messages between processes
+
+In one program a message is a pointer. Between two it is bytes, so its type needs a name and two
+functions:
+
+```cpp
+MessageRegistry::register_type<DiffDriveVelocityCmd>(
+    "diff_drive_velocity_cmd",
+    [](const DiffDriveVelocityCmd &cmd) { return json{{"v", cmd.v}, {"omega", cmd.omega}}; },
+    [](const json &value)
+    { return DiffDriveVelocityCmd{value.at("v").get<real_t>(), value.at("omega").get<real_t>()}; });
+```
+
+- It is a registry, as for task types and sensor types: the library registers its own messages (the
+  sensor readings, the pose, the command, the clock synchronisation), an application its own.
+- The bytes are MessagePack, through JSON, as `StateMessage` already does in `distributed`.
+- **Only a topic that crosses processes needs it.** Between tasks of a process a message stays a
+  pointer. A topic that crosses with a type not registered is an error when the stack starts, naming
+  the topic and the type, so no example of today needs a change to run in a `StackRunner`.
+- Around the value goes what the model needs on the other side: the topic, the type's name, the
+  stamp, the origin, the time it left, its number, and its chains' marks. The task code sees the same
+  `Message<T>`.
+- A message's number is its topic's in the simulation. With publishers in two processes no one counts
+  for both: a number is then the publisher's own.
+
+#### The transport
+
+`distributed::Transport` is what is needed: send bytes to the other participants, receive theirs.
+Each process of the stack is a participant, and drops the messages of topics it does not subscribe to
+by the topic's name, before decoding the value. Two implementations fit:
+
+| | One way, idle computer: median, 95 % | Needs |
+| - | ------------------------------------- | ----- |
+| a Unix datagram socket, new | 0.12 ms, 0.15 ms | nothing |
+| MQTT, `MQTT_Transport` | 0.63 ms, 0.78 ms | a broker running, and bitsim built with MQTT |
+
+Measured on a laptop, 1000 messages of 200 bytes at 200 Hz between two processes on a core each, the
+broker on a third. Both had single messages of 14 to 43 ms, on a system without real-time policies.
+With busy programs of normal policy on its core the broker was not slower but faster, 0.18 ms at the
+median: the core no longer went to sleep between messages. What a `FIFO` thread on the broker's core
+does to it was not measured; by its policy, it holds the broker back for as long as it runs.
+
+**Proposed: the Unix socket on one computer**, `UnixSocketTransport`, new in `distributed`. It is
+five times faster on an idle computer, adds no third process that the stack file does not describe,
+and is tested in the core build, without a broker. `MQTT_Transport` stays for a stack over two
+computers, later: the runner takes any `Transport`. This changes what this note planned, MQTT between
+all processes.
+
+Each process has one more thread, which receives and hands each message to the queues of its tasks. It
+has the highest priority of the process's threads, since a message it does not take in time delays
+the task that waits for it. The simulation has no such thread: its cost is in the topic's latency. A
+socket whose reader does not keep up is full, and a message that does not fit is lost and counted, in
+`TopicStats::n_lost`; the sender never waits.
+
+#### The launcher
+
+```cpp
+int main()
+{
+    register_my_types();
+    StackLauncher launcher("stack.json",
+                           [](const std::string &process) { return make_context(process); });
+    const auto report = launcher.run(10.0);
+}
+```
+
+The launcher reads the stack file, starts a process for each of the file's, and gives back one
+report. In each, a `StackRunner` runs that process's tasks.
+
+- **Started by `fork()`, before the program has other threads.** The child has what the program
+  registered and needs no arguments; a separate program for each process would need the task types in
+  each. `fork()` copies only the thread that calls it, so a program that has started others, by
+  connecting to a robot, for example, would leave locks no one releases: the launcher refuses to
+  start then.
+- **The robot is made in the process that uses it.** So the launcher takes a function that makes the
+  context for a process, called in the child, and not a context. It gives the drivers the robot and
+  the rest nothing.
+- **Starting together.** Each child sets up its tasks and tells the launcher what they publish and
+  read, with the types' names. The launcher checks what a runner checks alone, the types on each
+  topic and the links of each chain, over the whole stack. Then it gives every child the same time 0
+  on the computer's steady clock, which all processes share, a little ahead.
+- **One report.** At the end each child sends its report. The tasks, cores and topics are put
+  together and the traces merged by time, which one clock allows. A chain that crosses processes is
+  counted by the launcher: a child notes when readings enter and when an end is reached, and the
+  launcher plays these back in time order through the rules of the simulation.
+- **When a process dies**, the launcher stops the others and throws, naming the process and what
+  ended it, an exception's text or a signal. Restarting it is a later option. If the launcher dies,
+  the children are ended too (`PR_SET_PDEATHSIG`): none is left driving a robot.
+- **Ctrl-C** ends the run as `StackRunner::stop()` does, with a report.
+
+#### What a run gives back to the simulation
+
+The execution times, as in 4a, and now the topics' latencies, measured from leaving one process to
+arriving in the other. A `TopicConfig` has one latency for each place; the median of those measured is
+the first estimate.
+
+#### The PRs
+
+1. **Scheduling in the `StackRunner`**: `"cpu"`, the option, the threads' names. Tests of the checks,
+   and of pinning and nice values, which need no rights; the real-time policies are tested where the
+   limits allow them and skipped elsewhere, saying so. No example of its own.
+2. **Messages and transport**: `MessageRegistry`, the library's types, `UnixSocketTransport`, and a
+   `StackRunner` that runs one process of a stack over a `Transport`.
+3. **The launcher**: `StackLauncher`, the merged report, the failures. Example `stack_in_processes`: the
+   stack of `simulated_and_real` with its processes real, its latencies measured and given to the
+   simulation, and a run in which one process crashes.
+
+#### Not in 4b
+
+Processes on several computers, whose clocks differ, so that times cannot be compared without
+synchronising them first; shared memory for large messages, images above all; restarting a process.
+
+### 4c. The board
+
+The sensors and motors are the `BoardDiffDriveRobot`'s, made in the drivers' process. Example
+`stack_on_the_board`: the navigation stack on the board, its trace next to the simulated one. For the
+real-time policies to keep their promises the board needs the limits set, and a `PREEMPT_RT` kernel.
 
 ## Effect on the current architecture
 
@@ -570,7 +730,9 @@ world.
 | `MQTT_`, `MJPEG_HTTP` backends | unchanged | no | |
 | `SensorManager` | unchanged; in a stack it is the registry of the robot's sensors, and the sensor tasks schedule the reads instead of `update()` | no | |
 | `runtime`, new, Chrono only | `CHRONO_DiffDrivePlant`, around `CHRONO_DiffDriveRobot` and its system; it lives in `runtime`, built only with Chrono, next to the tasks that drive it | no | done, phase 2 |
-| `distributed` | the transports are reused for real execution; `LossyTransport`, which delays in wall time, is not used in simulation, where latency is simulated | no | phase 4 |
+| `runtime`, new | `StackRunner`, `TaskStats::execution_times`; inside, `impl::StackModel` and `impl::TaskContext`, shared with the simulation, whose errors now start with "Stack:" | no | done, 4a (22.1.1) |
+| `runtime`, new | `"cpu"` in a `CoreConfig`, `MessageRegistry`, `StackLauncher` | no | 4b |
+| `distributed` | `UnixSocketTransport`, new; `MQTT_Transport` for a stack over several computers. `LossyTransport`, which delays in wall time, is not used in simulation, where latency is simulated | no | 4b |
 | `cosim` | unchanged; a plant made of coupled subsystems could later be a `CoSimulation` | no | |
 | `utils/concurrency` | unchanged: `parallel_map` runs many stack simulations at once, each with its own Chrono system, to compare configurations (`navigation_stack`) | no | done, phase 3 |
 
@@ -592,8 +754,7 @@ world.
 
 ### Downstream
 
-- **Phases 2 and 3 are done, so bitrl, bitsim_ros2 and the pages of this site move to bitsim 22
-  now**, together:
+- **bitrl and bitsim_ros2 moved to bitsim 22** after phase 3; the pages of this site have not yet:
   - **bitrl**: its robot files already say `"SIMULATION"` and its `set_floor()` calls still work.
     `multi_robot_navigation` needs `euler_step`, from an earlier bitsim change;
     `mcts_line_following` needs `control::cmds::DiffDriveVelocityCmd`, in
@@ -630,7 +791,9 @@ existing example changed. The first three need no robot; the others run on the C
 | `end_to_end_latency` | chains: three stack files that differ only in the controller, every 20 ms, every 20 ms 2.5 ms after the IMU, and woken by every pose; their latencies, data ages and Gantt charts. No robot | done, 3b |
 | `clock_sync` | a camera process 12 ms behind the robot's clock and 150 ppm slow; a fusion task pairing each image with the IMU reading nearest its stamp; no sync, NTP steps, steps and rate, and an asymmetric path. No robot | done, 3c |
 | `navigation_stack` | a navigation app, EKF, occupancy map, Theta*, pure pursuit and a mission state machine, across the warehouse to four goals, from four stack files run at once with `parallel_map`: the ideal computer, one thread with a 12 ms scan, one thread with a 60 ms scan, a thread per task | done, 3d |
-| `stack_on_the_board` | the navigation stack run for real on the board, and its trace compared with the simulated one | phase 4 |
+| `simulated_and_real` | one stack file simulated with guessed times, run for real on threads, and simulated with the times measured. No robot | done, 4a |
+| `stack_in_processes` | the same stack with real processes: their latencies, and one that crashes. No robot | 4b |
+| `stack_on_the_board` | the navigation stack run for real on the board, and its trace compared with the simulated one | 4c |
 
 `cpu_overload` changed from the plan: a mapper, a task with no code, takes the place of a planner,
 and runs 4 and 5 show the overload under `FIFO` and `NORMAL` instead of moving the planner to
@@ -706,7 +869,21 @@ them possible.
      as with 12 ms, so runs 2 and 4 come out identical. Jobs in segments would separate them.
    - **At the robot's speed the mission barely changes**: at 0.35 m/s, delays of tens of
      milliseconds move the robot by millimetres; all four runs reach the four goals.
-4. **Real execution** on threads, processes and the board, next. Example `stack_on_the_board`.
+4. **Real execution**, see "Running the same tasks for real" above:
+   - 4a. **Threads in one program.** Done, bitsim 22.1.1 (#434, #435, merged as one commit named after
+     the first, so the changelog lists only the refactor): `StackRunner`,
+     `TaskStats::execution_times`. Example `simulated_and_real`.
+   - 4b. **Real processes** on one computer, and the scheduling of the stack file, in three PRs.
+     Example `stack_in_processes`.
+   - 4c. **The board.** Example `stack_on_the_board`.
+
+   Learnt in 4a:
+   - **With measured times the simulation predicts the waits the stack causes.** In
+     `simulated_and_real` the chain's median latency is 15.24 ms for real, 15.12 ms simulated with the
+     measured times, 16.0 ms with the guesses, which were 6 to 9 times too long for the short tasks.
+   - **It does not predict the system's own delay**: a sleeping thread wakes 0.1 to 0.2 ms late, 1.9 ms
+     at worst, on a laptop without real-time policies. For a task of 0.02 ms that is most of its
+     response.
 
 ## Decided
 
@@ -740,6 +917,9 @@ them possible.
   the command messages in `control::cmds`.
 - **Examples read a JSON file of their own**, `<name>.json`, copied next to the executable, and take
   `--config <file>`.
+- **4a as built**: threads in one program before real processes, the reverse of the first plan, so that
+  the runner could be tested without a launcher or a transport. Periodic tasks follow their
+  process's clock with its corrections, as in the simulation.
 - **Phase 3 as built**: the split into 3a to 3d; the application's own task types in the static
   `TaskRegistry`, as for sensors, with `task<T>(name)` to get them back; a misspelt key an error;
   optional keys read as `std::optional`; periodic tasks as timers on their process's clock, so they
@@ -749,9 +929,11 @@ them possible.
 
 ## Decisions to make
 
-- **The split of phase 4**, to be proposed: what a real `TaskContextBase` needs, the launcher of
-  the processes, and how far the first PR goes (threads in one program on a laptop, or processes on
-  the board).
+- **For 4b**, each with what this note proposes:
+  - the transport on one computer: a Unix socket, instead of the MQTT planned before;
+  - how a process starts: `fork()` of the program, with a function that makes its context;
+  - scheduling that cannot be applied: an error, not a warning; and off unless asked for;
+  - when a process dies: stop the stack; restarting comes later.
 - **Timers on a monotonic clock.** On Linux a timer on `CLOCK_MONOTONIC` is slewed, never stepped;
   the simulator's periodic tasks follow their process's clock, steps included. A switch per process
   can come if an example needs it.
