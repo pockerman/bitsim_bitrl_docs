@@ -1,5 +1,11 @@
 \page bitsim_architecture The architecture of bitsim
 
+This document gives a high level overview of _bitsim_ architecture using the <a href="https://c4model.com">C4 model</a>.
+It also discusses the different build options, the conventions that new code has to follow, and how to contibute to bitsim.
+
+Overall, _bitsim_ is a C++20 library for robotics. Compiling the library creates one artifact: `bitsimlib`.
+The  core of _bitsim_ needs only Eigen, Boost, spdlog and threads.
+
 This page describes how bitsim is built, with the <a href="https://c4model.com">C4 model</a>: four
 diagrams that zoom in step by step, from bitsim among the people and systems around it, to what
 gets built and run, to the parts of the library, to the few interfaces that hold it together. Two
@@ -49,6 +55,7 @@ is compiled only when bitsim is configured with it.
 \anchor bitsim_arch_context
 ## Level 1: System context
 
+The first diagram in the C4 model is the systme context diagram.
 bitsim sits between the people who write robot software and the systems that software runs on: a
 physics engine in a simulation, boards and sensors on a real robot.
 
@@ -98,10 +105,9 @@ digraph context {
 \anchor bitsim_arch_containers
 ## Level 2: Containers
 
+Level 2 in the C4 model is the containers diagram.
 In C4 a container is something that is built and run, or deployed, on its own. bitsim is a library,
-so most of its containers are the library and the programs built on it; what runs on a board is
-the one piece that is not C++ on the computer.
-
+so most of its containers are the library and the programs built on it.
 @dot
 digraph containers {
     rankdir=TB;
@@ -162,7 +168,8 @@ digraph containers {
 \anchor bitsim_arch_components
 ## Level 3: Components of bitsimlib
 
-Inside `bitsimlib` the components are its directories, in layers: each uses only those below it.
+The components are at leve 3 of the C4 model. What is a component?
+Inside `bitsimlib` the components are its directories, in layers: each uses only those below it. (Do we have a strictly layered architecture? If yes what are the layesr?)
 
 @dot
 digraph components {
