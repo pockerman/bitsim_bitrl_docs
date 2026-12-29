@@ -3,8 +3,8 @@
 **Status: the stack simulator is built** (bitsim 22.1.1): tasks, processes, executors, the Linux
 policies, cores, typed topics, clocks and their correction, the Chrono robot, the stack in a file,
 chains, a Gantt chart of the trace, and a `RobotApp` run as tasks, with the examples of the section
-`15_robot_software_stack`. The same tasks also run for real, on threads. Still to come, in phase 4 of
-\ref bitsim_software_stack_design "the design note": real processes, and the board.
+`15_robot_software_stack`. The same tasks also run for real, on threads or in processes of their own.
+Still to come, in phase 4 of \ref bitsim_software_stack_design "the design note": the board.
 
 A robot's behaviour depends on its algorithms, and on the computer that runs them: when each piece
 of code runs, how long it takes, how long its data took to arrive, and which clock stamped it. This
@@ -350,8 +350,28 @@ Use it to replace guessed execution times by measured ones: `{"samples": [...]}`
 laptop's times are not a board's.
 
 The tasks run at the same time as each other, so what they share other than topics needs a lock. The
-latencies, losses and clock errors of the file are the simulation's only, and its cores, policies and
-priorities are not applied yet: the operating system places the threads.
+latencies, losses and clock errors of the file are the simulation's only. Its cores, policies and
+priorities are applied with `StackRunnerOptions::apply_scheduling`, which needs a `"cpu"` for each core
+and, for the real-time policies, the rights; without it the operating system places the threads.
+
+To run each process of the file as a process, so that a crash ends one and messages really travel, use
+a `StackLauncher`:
+
+```cpp
+MessageRegistry::register_type<Goal>("goal"); // the application's own types that cross processes
+const auto launcher = StackLauncher::from_file(
+    "stack.json", [](const std::string &process) { return make_context(process); });
+const auto report = launcher.run(5.0);
+report.topic("/imu").latency_percentile(0.5); // measured, from one process to the other [s]
+```
+
+The function makes the robot in the process that uses it. The report is one, chains across processes
+included; if a process crashes, the others are stopped and `run()` throws, saying which. The program
+must not have started other threads when it launches the stack.
+
+The messages go over the `"transport"` of the stack file: `{"type": "mqtt"}`, the default, which needs a
+broker, or `{"type": "unix_socket"}`. With Mosquitto, put `set_tcp_nodelay true` in its configuration:
+without it, messages every 5 ms took 11 ms instead of 0.5 in \ref bitsim_example_stack_in_processes.
 
 ## Reading the results
 
@@ -427,5 +447,7 @@ The section `15_robot_software_stack` shows one effect an example:
 
 11. `simulated_and_real`: a stack simulated with guessed execution times, run for real on threads, and
     simulated again with the times measured.
+12. `stack_in_processes`: the same stack with its processes real, over Unix sockets and MQTT, its
+    latencies given back to the simulation, and a process that crashes.
 
-Coming with the rest of phase 4: the stack's processes as real ones, and the same stack on a board.
+Coming with the rest of phase 4: the same stack on a board.

@@ -1,8 +1,8 @@
 \page bitsim_software_stack_design Design note: simulating a robot's software stack
 
-**Status: phases 1 to 3 are built (bitsim 18.0.0 to 22.1.0), and 4a, a stack run for real on the
-threads of one program (22.1.1). 4b, the stack's processes as real ones, is designed here and not
-built yet. What a user needs is in \ref bitsim_software_stack_guide "the guide"; the
+**Status: phases 1 to 3 are built (bitsim 18.0.0 to 22.1.0), 4a, a stack run for real on the
+threads of one program (22.1.1), and 4b, its processes as real ones. 4c, the board, is still to come.
+What a user needs is in \ref bitsim_software_stack_guide "the guide"; the
 rest of this note is the design, and the record of what changed on the way. When the architecture
 page is updated, its parts move there.**
 
@@ -545,7 +545,7 @@ is part of its response time, and its deadline is counted from when it was due.
 `TaskStats::execution_times` holds the CPU time of every job, and `SampledExecutionTime` replays it.
 That closes the loop: guess, simulate, run for real, simulate with what was measured.
 
-### 4b. The stack's processes as real ones: the design
+### 4b. The stack's processes as real ones, as built
 
 Processes, and not threads, are what runs on a robot: one that crashes does not take the others with
 it, each can be restarted or given its own rights, and nothing is shared but messages. 4b makes the
@@ -621,7 +621,8 @@ broker:
 Measured on a laptop, 1000 messages of 200 bytes at 200 Hz between two processes on a core each, the
 broker on a third. Both had single messages of 14 to 43 ms, on a system without real-time policies.
 With busy programs of normal policy on its core the broker was not slower but faster, 0.18 ms at the
-median: the core no longer went to sleep between messages. What a `FIFO` thread on the broker's core
+median: the core no longer went to sleep between messages. In a stack that sends both ways, a broker
+as installed was far slower: see what 4b taught, below. What a `FIFO` thread on the broker's core
 does to it was not measured; by its policy, it holds the broker back for as long as it runs.
 
 - The types are a registry, as the tasks' are: `MessageTransportRegistry::register_type()` adds another. A
@@ -647,8 +648,8 @@ sender never waits. The gaps in a publisher's numbers count them, in `TopicStats
 int main()
 {
     register_my_types();
-    StackLauncher launcher("stack.json",
-                           [](const std::string &process) { return make_context(process); });
+    const auto launcher = StackLauncher::from_file(
+        "stack.json", [](const std::string &process) { return make_context(process); });
     const auto report = launcher.run(10.0);
 }
 ```
@@ -660,7 +661,7 @@ report. In each, a `StackRunner` runs that process's tasks.
   registered and needs no arguments; a separate program for each process would need the task types in
   each. `fork()` copies only the thread that calls it, so a program that has started others, by
   connecting to a robot, for example, would leave locks no one releases: the launcher refuses to
-  start then.
+  start then. It looks again for 0.2 s first: Linux lists a thread for a moment after it was joined.
 - **The robot is made in the process that uses it.** So the launcher takes a function that makes the
   context for a process, called in the child, and not a context. It gives the drivers the robot and
   the rest nothing.
@@ -673,9 +674,12 @@ report. In each, a `StackRunner` runs that process's tasks.
   counted by the launcher: a child notes when readings enter and when an end is reached, and the
   launcher plays these back in time order through the rules of the simulation.
 - **When a process dies**, the launcher stops the others and throws, naming the process and what
-  ended it, an exception's text or a signal. Restarting it is a later option. If the launcher dies,
+  ended it, an exception's text or a signal. The others end their runs in order, so that a drivers'
+  process can stop its motors; one that has not ended after 5 s is killed, as is one that hangs at the
+  end of a run. Restarting it is a later option. If the launcher dies,
   the children are ended too (`PR_SET_PDEATHSIG`): none is left driving a robot.
-- **Ctrl-C** ends the run as `StackRunner::stop()` does, with a report.
+- **Ctrl-C** ends the run as `StackRunner::stop()` does, with a report. The launcher takes it, and
+  the processes ignore it, though a terminal sends it to them all.
 
 #### What a run gives back to the simulation
 
@@ -746,8 +750,8 @@ world.
 | `SensorManager` | unchanged; in a stack it is the registry of the robot's sensors, and the sensor tasks schedule the reads instead of `update()` | no | |
 | `runtime`, new, Chrono only | `CHRONO_DiffDrivePlant`, around `CHRONO_DiffDriveRobot` and its system; it lives in `runtime`, built only with Chrono, next to the tasks that drive it | no | done, phase 2 |
 | `runtime`, new | `StackRunner`, `TaskStats::execution_times`; inside, `impl::StackModel` and `impl::TaskContext`, shared with the simulation, whose errors now start with "Stack:" | no | done, 4a (22.1.1) |
-| `runtime`, new | `"cpu"` in a `CoreConfig`, `MessageRegistry`, `MessageTransportRegistry` and the stack file's `"transport"`, `StackLauncher` | no | 4b |
-| `distributed` | `MQTT_Transport`, unchanged, is a stack's default transport; `UnixSocketTransport`, new, the other. `LossyTransport`, which delays in wall time, is not used in simulation, where latency is simulated | no | 4b |
+| `runtime`, new | `"cpu"` in a `CoreConfig`, `MessageRegistry`, `MessageTransportRegistry` and the stack file's `"transport"`, `StackLauncher` | no | done, 4b |
+| `distributed` | `MQTT_Transport`, unchanged, is a stack's default transport; `UnixSocketTransport`, new, the other. `LossyTransport`, which delays in wall time, is not used in simulation, where latency is simulated | no | done, 4b |
 | `cosim` | unchanged; a plant made of coupled subsystems could later be a `CoSimulation` | no | |
 | `utils/concurrency` | unchanged: `parallel_map` runs many stack simulations at once, each with its own Chrono system, to compare configurations (`navigation_stack`) | no | done, phase 3 |
 
@@ -807,7 +811,7 @@ existing example changed. The first three need no robot; the others run on the C
 | `clock_sync` | a camera process 12 ms behind the robot's clock and 150 ppm slow; a fusion task pairing each image with the IMU reading nearest its stamp; no sync, NTP steps, steps and rate, and an asymmetric path. No robot | done, 3c |
 | `navigation_stack` | a navigation app, EKF, occupancy map, Theta*, pure pursuit and a mission state machine, across the warehouse to four goals, from four stack files run at once with `parallel_map`: the ideal computer, one thread with a 12 ms scan, one thread with a 60 ms scan, a thread per task | done, 3d |
 | `simulated_and_real` | one stack file simulated with guessed times, run for real on threads, and simulated with the times measured. No robot | done, 4a |
-| `stack_in_processes` | the same stack with real processes: their latencies, and one that crashes. No robot | 4b |
+| `stack_in_processes` | the same stack with real processes: their latencies over sockets and MQTT, given to the simulation, and one that crashes. No robot | done, 4b |
 | `stack_on_the_board` | the navigation stack run for real on the board, and its trace compared with the simulated one | 4c |
 
 `cpu_overload` changed from the plan: a mapper, a task with no code, takes the place of a planner,
@@ -888,7 +892,8 @@ them possible.
    - 4a. **Threads in one program.** Done, bitsim 22.1.1 (#434, #435, merged as one commit named after
      the first, so the changelog lists only the refactor): `StackRunner`,
      `TaskStats::execution_times`. Example `simulated_and_real`.
-   - 4b. **Real processes** on one computer, and the scheduling of the stack file, in three PRs.
+   - 4b. **Real processes** on one computer. Done: the scheduling of the stack file (#440), messages and
+     transports (#442), and `StackLauncher`, with `to_json()` and `from_json()` in the reports.
      Example `stack_in_processes`.
    - 4c. **The board.** Example `stack_on_the_board`.
 
@@ -899,6 +904,15 @@ them possible.
    - **It does not predict the system's own delay**: a sleeping thread wakes 0.1 to 0.2 ms late, 1.9 ms
      at worst, on a laptop without real-time policies. For a task of 0.02 ms that is most of its
      response.
+
+   Learnt in 4b:
+   - **A broker as installed can cost more than the stack.** In `stack_in_processes` `/imu`, every 5 ms,
+     took 11 ms at the median over Mosquitto as installed, and the chain 35 ms instead of 15: it
+     holds small messages back (Nagle's algorithm). With `set_tcp_nodelay true` in its configuration
+     it took 0.5 ms, and over a Unix socket 0.24 ms. The first measurement, of messages one way
+     only, did not show it.
+   - **One latency a topic is enough** for the simulation, here: with the median of each, the chain's
+     median latency is 15.31 ms, and 15.34 ms for real.
 
 ## Decided
 
