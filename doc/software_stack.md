@@ -367,7 +367,8 @@ report.topic("/imu").latency_percentile(0.5); // measured, from one process to t
 
 The function makes the robot in the process that uses it. The report is one, chains across processes
 included; if a process crashes, the others are stopped and `run()` throws, saying which. The program
-must not have started other threads when it launches the stack.
+must not have started other threads when it launches the stack. A simulation can: with OpenMP, as in a
+build with Chrono, matrix products leave threads behind. So launch first, and simulate after.
 
 The messages go over the `"transport"` of the stack file: `{"type": "mqtt"}`, the default, which needs a
 broker, or `{"type": "unix_socket"}`. With Mosquitto, put `set_tcp_nodelay true` in its configuration:
