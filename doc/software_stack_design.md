@@ -575,19 +575,18 @@ first, where it can be tested alone.
 
 #### Messages between processes
 
-In one program a message is a pointer. Between two it is bytes, so its type needs a name and two
-functions:
+In one program a message is a pointer. Between two it is bytes, so its type needs a name, and to write
+and read itself as JSON, with the members `to_json()` and `from_json()`:
 
 ```cpp
-MessageRegistry::register_type<DiffDriveVelocityCmd>(
-    "diff_drive_velocity_cmd",
-    [](const DiffDriveVelocityCmd &cmd) { return json{{"v", cmd.v}, {"omega", cmd.omega}}; },
-    [](const json &value)
-    { return DiffDriveVelocityCmd{value.at("v").get<real_t>(), value.at("omega").get<real_t>()}; });
+MessageRegistry::register_type<DiffDriveVelocityCmd>("diff_drive_velocity_cmd");
 ```
 
+A type without them is registered with two functions that do it.
+
 - It is a registry, as for task types and sensor types: the library registers its own messages (the
-  sensor readings, the pose, the command, the clock synchronisation), an application its own.
+  sensor readings, the pose in 3D, the odometry of a differential drive, its command, the clock
+  synchronisation), an application its own.
 - The bytes are MessagePack, through JSON, as `StateMessage` already does in `distributed`.
 - **Only a topic that crosses processes needs it.** Between tasks of a process a message stays a
   pointer. A topic that crosses with a type not registered is an error when the stack starts, naming
@@ -625,7 +624,7 @@ With busy programs of normal policy on its core the broker was not slower but fa
 median: the core no longer went to sleep between messages. What a `FIFO` thread on the broker's core
 does to it was not measured; by its policy, it holds the broker back for as long as it runs.
 
-- The types are a registry, as the tasks' are: `TransportRegistry::register_type()` adds another. A
+- The types are a registry, as the tasks' are: `MessageTransportRegistry::register_type()` adds another. A
   type has its own keys, and a misspelt one is an error.
 - One transport serves the whole stack. Inside a process a topic stays a queue in memory, whichever it
   is. The simulation ignores the entry, as a `StackRunner` with all the processes in one program does:
@@ -747,7 +746,7 @@ world.
 | `SensorManager` | unchanged; in a stack it is the registry of the robot's sensors, and the sensor tasks schedule the reads instead of `update()` | no | |
 | `runtime`, new, Chrono only | `CHRONO_DiffDrivePlant`, around `CHRONO_DiffDriveRobot` and its system; it lives in `runtime`, built only with Chrono, next to the tasks that drive it | no | done, phase 2 |
 | `runtime`, new | `StackRunner`, `TaskStats::execution_times`; inside, `impl::StackModel` and `impl::TaskContext`, shared with the simulation, whose errors now start with "Stack:" | no | done, 4a (22.1.1) |
-| `runtime`, new | `"cpu"` in a `CoreConfig`, `MessageRegistry`, `TransportRegistry` and the stack file's `"transport"`, `StackLauncher` | no | 4b |
+| `runtime`, new | `"cpu"` in a `CoreConfig`, `MessageRegistry`, `MessageTransportRegistry` and the stack file's `"transport"`, `StackLauncher` | no | 4b |
 | `distributed` | `MQTT_Transport`, unchanged, is a stack's default transport; `UnixSocketTransport`, new, the other. `LossyTransport`, which delays in wall time, is not used in simulation, where latency is simulated | no | 4b |
 | `cosim` | unchanged; a plant made of coupled subsystems could later be a `CoSimulation` | no | |
 | `utils/concurrency` | unchanged: `parallel_map` runs many stack simulations at once, each with its own Chrono system, to compare configurations (`navigation_stack`) | no | done, phase 3 |
