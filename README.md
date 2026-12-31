@@ -12,9 +12,18 @@ cd bitsim_bitrl_docs
 doxygen Doxyfile
 ```
 
-writes the site to `docs/html`. It needs Doxygen 1.9 or newer and Graphviz. `doc/` has the
-front page and the guides, and `DoxygenLayout.xml` the menu; the example pages live with the
-examples in the libraries.
+writes the site to `docs/html`. It needs Graphviz and Doxygen 1.15, the version the site is built
+with, because `doc/header.html` is written for it. With an older Doxygen the pages come out empty;
+build without that header instead:
+
+```
+(cat Doxyfile; echo "HTML_HEADER =") | doxygen -
+```
+
+The site then has no C++/Python tabs on the example pages.
+
+`doc/` has the front page and the guides, and `DoxygenLayout.xml` the menu; the example pages live
+with the examples in the libraries.
 
 ## Update the documentation
 

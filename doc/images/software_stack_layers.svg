@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 790" width="1000" height="790" role="img" font-family="Helvetica, Arial, sans-serif" fill="#111"><title>The layers of a robot’s software stack, and what bitsim has of each</title><rect width="1000" height="790" fill="#fff"/>
+<rect x="14" y="14" width="972" height="102" rx="6" fill="#fafafa" stroke="#555"/>
+<text x="26" y="37" font-size="16" font-weight="bold">Robot application <tspan font-weight="normal" font-size="13" fill="#555">what you write</tspan></text>
+<rect x="26.0" y="48" width="229.5" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="140.8" y="71" font-size="14" font-weight="bold" text-anchor="middle">Application code</text>
+<text x="140.8" y="89" font-size="12" text-anchor="middle" fill="#333">DiffDriveApp, your own tasks</text>
+<rect x="265.5" y="48" width="229.5" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="380.2" y="71" font-size="14" font-weight="bold" text-anchor="middle">Configuration</text>
+<text x="380.2" y="89" font-size="12" text-anchor="middle" fill="#333">robot file, stack file</text>
+<rect x="505.0" y="48" width="229.5" height="54" rx="4" fill="#fdf0c8" stroke="#a87a12" stroke-width="1.5" stroke-dasharray="6 3"/>
+<text x="619.8" y="71" font-size="14" font-weight="bold" text-anchor="middle">Mission</text>
+<text x="619.8" y="89" font-size="12" text-anchor="middle" fill="#333">state machines in examples</text>
+<rect x="744.5" y="48" width="229.5" height="54" rx="4" fill="#ffffff" stroke="#b0483c" stroke-width="1.5" stroke-dasharray="3 3"/>
+<text x="859.2" y="80" font-size="14" font-weight="bold" text-anchor="middle">User interface</text>
+<rect x="14" y="124" width="972" height="294" rx="6" fill="#fafafa" stroke="#555"/>
+<text x="26" y="147" font-size="16" font-weight="bold">Robot base libraries <tspan font-weight="normal" font-size="13" fill="#555">bitsim’s own layer</tspan></text>
+<rect x="26.0" y="158" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="116.8" y="181" font-size="14" font-weight="bold" text-anchor="middle">Geometry</text>
+<text x="116.8" y="199" font-size="12" text-anchor="middle" fill="#333">poses, rotations, shapes</text>
+<rect x="217.6" y="158" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="308.4" y="181" font-size="14" font-weight="bold" text-anchor="middle">Kinematics</text>
+<text x="308.4" y="199" font-size="12" text-anchor="middle" fill="#333">arms, wheeled robots</text>
+<rect x="409.2" y="158" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="500.0" y="181" font-size="14" font-weight="bold" text-anchor="middle">Dynamics</text>
+<text x="500.0" y="199" font-size="12" text-anchor="middle" fill="#333">motion models</text>
+<rect x="600.8" y="158" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="691.6" y="181" font-size="14" font-weight="bold" text-anchor="middle">World model</text>
+<text x="691.6" y="199" font-size="12" text-anchor="middle" fill="#333">worlds, box maps</text>
+<rect x="792.4" y="158" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="883.2" y="181" font-size="14" font-weight="bold" text-anchor="middle">Maps</text>
+<text x="883.2" y="199" font-size="12" text-anchor="middle" fill="#333">occupancy grids</text>
+<rect x="26.0" y="222" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="116.8" y="245" font-size="14" font-weight="bold" text-anchor="middle">Path planning</text>
+<text x="116.8" y="263" font-size="12" text-anchor="middle" fill="#333">A*, Theta*, RRT</text>
+<rect x="217.6" y="222" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="308.4" y="245" font-size="14" font-weight="bold" text-anchor="middle">Control</text>
+<text x="308.4" y="263" font-size="12" text-anchor="middle" fill="#333">PID, LQR, MPC</text>
+<rect x="409.2" y="222" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="500.0" y="245" font-size="14" font-weight="bold" text-anchor="middle">Localisation, fusion</text>
+<text x="500.0" y="263" font-size="12" text-anchor="middle" fill="#333">EKF, particle filter, SLAM</text>
+<rect x="600.8" y="222" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="691.6" y="245" font-size="14" font-weight="bold" text-anchor="middle">Drivers</text>
+<text x="691.6" y="263" font-size="12" text-anchor="middle" fill="#333">sensors, motors</text>
+<rect x="792.4" y="222" width="181.6" height="54" rx="4" fill="#fdf0c8" stroke="#a87a12" stroke-width="1.5" stroke-dasharray="6 3"/>
+<text x="883.2" y="245" font-size="14" font-weight="bold" text-anchor="middle">Perception</text>
+<text x="883.2" y="263" font-size="12" text-anchor="middle" fill="#333">line detection only</text>
+<rect x="26.0" y="286" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="116.8" y="309" font-size="14" font-weight="bold" text-anchor="middle">Composition</text>
+<text x="116.8" y="327" font-size="12" text-anchor="middle" fill="#333">stack file</text>
+<rect x="217.6" y="286" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="308.4" y="309" font-size="14" font-weight="bold" text-anchor="middle">Communication</text>
+<text x="308.4" y="327" font-size="12" text-anchor="middle" fill="#333">topics, MQTT, sockets</text>
+<rect x="409.2" y="286" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="500.0" y="309" font-size="14" font-weight="bold" text-anchor="middle">Introspection</text>
+<text x="500.0" y="327" font-size="12" text-anchor="middle" fill="#333">reports, traces</text>
+<rect x="600.8" y="286" width="181.6" height="54" rx="4" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="691.6" y="318" font-size="14" font-weight="bold" text-anchor="middle">Logging</text>
+<rect x="792.4" y="286" width="181.6" height="54" rx="4" fill="#fdf0c8" stroke="#a87a12" stroke-width="1.5" stroke-dasharray="6 3"/>
+<text x="883.2" y="309" font-size="14" font-weight="bold" text-anchor="middle">Component lifecycle</text>
+<text x="883.2" y="327" font-size="12" text-anchor="middle" fill="#333">start and stop, no restart</text>
+<rect x="26.0" y="350" width="181.6" height="54" rx="4" fill="#fdf0c8" stroke="#a87a12" stroke-width="1.5" stroke-dasharray="6 3"/>
+<text x="116.8" y="373" font-size="14" font-weight="bold" text-anchor="middle">Trajectory execution</text>
+<text x="116.8" y="391" font-size="12" text-anchor="middle" fill="#333">path following in examples</text>
+<rect x="217.6" y="350" width="181.6" height="54" rx="4" fill="#fdf0c8" stroke="#a87a12" stroke-width="1.5" stroke-dasharray="6 3"/>
+<text x="308.4" y="373" font-size="14" font-weight="bold" text-anchor="middle">Navigation</text>
+<text x="308.4" y="391" font-size="12" text-anchor="middle" fill="#333">in an example</text>
+<rect x="409.2" y="350" width="181.6" height="54" rx="4" fill="#ffffff" stroke="#b0483c" stroke-width="1.5" stroke-dasharray="3 3"/>
+<text x="500.0" y="382" font-size="14" font-weight="bold" text-anchor="middle">Behaviour trees</text>
+<rect x="600.8" y="350" width="181.6" height="54" rx="4" fill="#ffffff" stroke="#b0483c" stroke-width="1.5" stroke-dasharray="3 3"/>
+<text x="691.6" y="382" font-size="14" font-weight="bold" text-anchor="middle">Symbolic planning</text>
+<rect x="792.4" y="350" width="181.6" height="54" rx="4" fill="#ffffff" stroke="#b0483c" stroke-width="1.5" stroke-dasharray="3 3"/>
+<text x="883.2" y="382" font-size="14" font-weight="bold" text-anchor="middle">Human-robot interaction</text>
+<rect x="14" y="426" width="972" height="102" rx="6" fill="#fafafa" stroke="#555"/>
+<text x="26" y="449" font-size="16" font-weight="bold">System services and libraries</text>
+<rect x="26.0" y="460" width="181.6" height="54" rx="4" fill="#ececec" stroke="#8a8a8a" stroke-width="1.5"/>
+<text x="116.8" y="483" font-size="14" font-weight="bold" text-anchor="middle">Maths, utilities</text>
+<text x="116.8" y="501" font-size="12" text-anchor="middle" fill="#333">Eigen, Boost</text>
+<rect x="217.6" y="460" width="181.6" height="54" rx="4" fill="#ececec" stroke="#8a8a8a" stroke-width="1.5"/>
+<text x="308.4" y="483" font-size="14" font-weight="bold" text-anchor="middle">Computer vision</text>
+<text x="308.4" y="501" font-size="12" text-anchor="middle" fill="#333">OpenCV</text>
+<rect x="409.2" y="460" width="181.6" height="54" rx="4" fill="#ececec" stroke="#8a8a8a" stroke-width="1.5"/>
+<text x="500.0" y="483" font-size="14" font-weight="bold" text-anchor="middle">Machine learning</text>
+<text x="500.0" y="501" font-size="12" text-anchor="middle" fill="#333">bitrl</text>
+<rect x="600.8" y="460" width="181.6" height="54" rx="4" fill="#ececec" stroke="#8a8a8a" stroke-width="1.5"/>
+<text x="691.6" y="483" font-size="14" font-weight="bold" text-anchor="middle">Message broker</text>
+<text x="691.6" y="501" font-size="12" text-anchor="middle" fill="#333">Mosquitto</text>
+<rect x="792.4" y="460" width="181.6" height="54" rx="4" fill="#ececec" stroke="#8a8a8a" stroke-width="1.5"/>
+<text x="883.2" y="483" font-size="14" font-weight="bold" text-anchor="middle">System administration</text>
+<text x="883.2" y="501" font-size="12" text-anchor="middle" fill="#333">services, packages, containers</text>
+<rect x="14" y="536" width="972" height="102" rx="6" fill="#fafafa" stroke="#555"/>
+<text x="26" y="559" font-size="16" font-weight="bold">(Real-time) operating system <tspan font-weight="normal" font-size="13" fill="#555">Linux on the robot</tspan></text>
+<rect x="26.0" y="570" width="181.6" height="54" rx="4" fill="#cfe0f5" stroke="#2b62a8" stroke-width="1.5"/>
+<text x="116.8" y="593" font-size="14" font-weight="bold" text-anchor="middle">Scheduler</text>
+<text x="116.8" y="611" font-size="12" text-anchor="middle" fill="#333">policies, priorities</text>
+<rect x="217.6" y="570" width="181.6" height="54" rx="4" fill="#cfe0f5" stroke="#2b62a8" stroke-width="1.5"/>
+<text x="308.4" y="593" font-size="14" font-weight="bold" text-anchor="middle">Processes, threads</text>
+<text x="308.4" y="611" font-size="12" text-anchor="middle" fill="#333">executors</text>
+<rect x="409.2" y="570" width="181.6" height="54" rx="4" fill="#cfe0f5" stroke="#2b62a8" stroke-width="1.5"/>
+<text x="500.0" y="593" font-size="14" font-weight="bold" text-anchor="middle">Messages</text>
+<text x="500.0" y="611" font-size="12" text-anchor="middle" fill="#333">latency, loss, queues</text>
+<rect x="600.8" y="570" width="181.6" height="54" rx="4" fill="#cfe0f5" stroke="#2b62a8" stroke-width="1.5"/>
+<text x="691.6" y="593" font-size="14" font-weight="bold" text-anchor="middle">Clocks</text>
+<text x="691.6" y="611" font-size="12" text-anchor="middle" fill="#333">offset, drift, jitter</text>
+<rect x="792.4" y="570" width="181.6" height="54" rx="4" fill="#ececec" stroke="#8a8a8a" stroke-width="1.5"/>
+<text x="883.2" y="602" font-size="14" font-weight="bold" text-anchor="middle">Memory, files, interrupts</text>
+<rect x="14" y="646" width="972" height="102" rx="6" fill="#fafafa" stroke="#555"/>
+<text x="26" y="669" font-size="16" font-weight="bold">Hardware</text>
+<rect x="26.0" y="680" width="181.6" height="54" rx="4" fill="#cfe0f5" stroke="#2b62a8" stroke-width="1.5"/>
+<text x="116.8" y="703" font-size="14" font-weight="bold" text-anchor="middle">Sensors</text>
+<text x="116.8" y="721" font-size="12" text-anchor="middle" fill="#333">IMU, lidar, GPS, camera …</text>
+<rect x="217.6" y="680" width="181.6" height="54" rx="4" fill="#cfe0f5" stroke="#2b62a8" stroke-width="1.5"/>
+<text x="308.4" y="703" font-size="14" font-weight="bold" text-anchor="middle">Actuators</text>
+<text x="308.4" y="721" font-size="12" text-anchor="middle" fill="#333">DC motors, servos</text>
+<rect x="409.2" y="680" width="181.6" height="54" rx="4" fill="#cfe0f5" stroke="#2b62a8" stroke-width="1.5"/>
+<text x="500.0" y="703" font-size="14" font-weight="bold" text-anchor="middle">Robot body</text>
+<text x="500.0" y="721" font-size="12" text-anchor="middle" fill="#333">Project Chrono</text>
+<rect x="600.8" y="680" width="181.6" height="54" rx="4" fill="#cfe0f5" stroke="#2b62a8" stroke-width="1.5"/>
+<text x="691.6" y="712" font-size="14" font-weight="bold" text-anchor="middle">Processor cores</text>
+<rect x="792.4" y="680" width="181.6" height="54" rx="4" fill="#ececec" stroke="#8a8a8a" stroke-width="1.5"/>
+<text x="883.2" y="712" font-size="14" font-weight="bold" text-anchor="middle">GPU, memory, buses</text>
+<rect x="14" y="762" width="18" height="14" rx="3" fill="#cfe8d5" stroke="#2e7d4f" stroke-width="1.5"/>
+<text x="38" y="774" font-size="13">in bitsim</text>
+<rect x="123" y="762" width="18" height="14" rx="3" fill="#cfe0f5" stroke="#2b62a8" stroke-width="1.5"/>
+<text x="147" y="774" font-size="13">simulated by bitsim; real on the robot</text>
+<rect x="409" y="762" width="18" height="14" rx="3" fill="#fdf0c8" stroke="#a87a12" stroke-width="1.5" stroke-dasharray="6 3"/>
+<text x="433" y="774" font-size="13">partly, or only in the examples</text>
+<rect x="655" y="762" width="18" height="14" rx="3" fill="#ececec" stroke="#8a8a8a" stroke-width="1.5"/>
+<text x="679" y="774" font-size="13">outside bitsim</text>
+<rect x="789" y="762" width="18" height="14" rx="3" fill="#ffffff" stroke="#b0483c" stroke-width="1.5" stroke-dasharray="3 3"/>
+<text x="813" y="774" font-size="13">not there</text>
+</svg>

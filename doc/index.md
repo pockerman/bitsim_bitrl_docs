@@ -1,11 +1,14 @@
 # bitsim
 
-_bitsim_ is a C++20 library to model, simulate, estimate and control robots: from the maths of frames,
-rotations and kinematics, through trajectories, mapping and motion planning, sensors and actuators, to a
-robot that drives in a <a href="https://projectchrono.org/">Project Chrono</a> world, or on the floor with
-real motors and a real camera. The source is on <a href="https://github.com/pockerman/bitsim">GitHub</a>.
+_bitsim_ is a C++20 library to design and develop robots. It provides utilities to model and  simulate robots.
+It also allows you to use various filtering algorithms such a Kalman, extented Kalman and particle fileters.
+In addition it provides some common control utilities such as PID, LQR and MCP controllers.   It also provides utilites
+for a comprehensive software stack simulation.
 
-Reinforcement learning is in \ref bitrl_main "bitrl", which builds on bitsim and is documented here too.
+The lirary utilises <a href="https://projectchrono.org/">Project Chrono</a> for realistic physics simulations.
+The source is on <a href="https://github.com/pockerman/bitsim">GitHub</a>. See also \ref bitrl_main "bitrl" a reinforcement learning 
+library which builds on bitsim and further expands the control algorithms of _bitsim_.
+
 
 | ![A simulated robot following a line](line_following_infrared_sonar_lap.gif) | ![An extended Kalman filter fusing the robot's sensors](ekf_sensor_fusion_lap.gif) |
 |:--:|:--:|
