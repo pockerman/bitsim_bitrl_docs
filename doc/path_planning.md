@@ -1,7 +1,5 @@
 \page bitsim_path_planning_guide Path planning
 
-# Path planning
-
 > **TODO**: this page is still to be written. Until then, the examples below explain what _bitsim_ has.
 
 A path planner finds a way from where the robot is to its goal, without hitting the obstacles of a map. This

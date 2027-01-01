@@ -1,7 +1,5 @@
 \page bitsim_control_guide Control
 
-# Control
-
 > **TODO**: this page is still to be written. Until then, the examples below explain what _bitsim_ has.
 
 A controller computes the commands that bring a robot to the state we want and keep it there. This page will
