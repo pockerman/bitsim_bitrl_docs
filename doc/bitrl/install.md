@@ -87,8 +87,9 @@ bitrl::log::add_file_sink("training.log");               // to a file as well
 @endcode
 
 The `SPDLOG_LEVEL` environment variable sets the levels without changing the code:
-`SPDLOG_LEVEL=bitrl=warn ./ppo_cartpole`. The logging section of \ref bitsim_install has the details.
+`SPDLOG_LEVEL=bitrl=warn ./ppo_cartpole`. The comment at the top of
+`bitsim/utils/logger.h` has the details.
 
 ## The documentation
 
-This site is built with Doxygen from its own repository; \ref build_documentation says how.
+This site is built with Doxygen from its own repository; \ref bitsim_install_documentation says how.

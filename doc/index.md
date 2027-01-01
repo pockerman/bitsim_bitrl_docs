@@ -56,7 +56,8 @@ reinforcement learning library which builds on _bitsim_ and further expands its 
 
 ## Where to start
 
-- \ref bitsim_install lists the dependencies, and explains how to build and install the library.
+- \ref bitsim_install lists the dependencies, and explains how to build and install the library, and how to
+  \ref bitsim_install_documentation "build this site".
 - \ref bitsim_examples "The examples" go through the library in order, from its basic types to robots on
   real hardware, and each has a page that explains it. The first is \ref bitsim_example_basic_types.
 - \ref bitsim_sensors_guide, \ref bitsim_actuators_guide and \ref bitsim_robots_guide describe the parts a
@@ -68,7 +69,6 @@ reinforcement learning library which builds on _bitsim_ and further expands its 
 - \ref bitsim_software_stack_guide simulates the software that runs on a robot, and its timing; its design is
   in \ref bitsim_software_stack_design "a design note".
 - \ref bitsim_ros2_guide drives a bitsim robot from ROS 2: teleop, rviz, and navigation stacks.
-- \ref build_documentation builds this site on your machine.
 
 ## bitrl
 
