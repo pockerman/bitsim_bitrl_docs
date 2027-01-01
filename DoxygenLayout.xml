@@ -6,7 +6,6 @@
   <navindex>
     <tab type="mainpage" visible="yes" title="bitsim"/>
     <tab type="user" visible="yes" url="@ref bitsim_install" title="Installation"/>
-    <tab type="user" visible="yes" url="@ref build_documentation" title="Build documentation"/>
     <tab type="usergroup" visible="yes" url="@ref bitsim_examples" title="Examples">
       <tab type="user" visible="yes" url="@ref bitsim_examples" title="All the examples"/>
       <tab type="user" visible="yes" url="@ref bitsim_examples_basics" title="1. Basics"/>
