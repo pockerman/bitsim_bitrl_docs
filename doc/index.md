@@ -1,5 +1,6 @@
 # bitsim
 
+
 _bitsim_ is a C++20 library to design and develop robots. It provides utilities to model and simulate
 \ref bitsim_robots_guide "robots", with their \ref bitsim_sensors_guide "sensors" and
 \ref bitsim_actuators_guide "actuators". It has \ref bitsim_filtering_guide "filtering algorithms", such as the
@@ -12,6 +13,7 @@ whole \ref bitsim_software_stack_guide "software stack" of a robot.
 The library uses <a href="https://projectchrono.org/">Project Chrono</a> for realistic physics simulations.
 The source is on <a href="https://github.com/pockerman/bitsim">GitHub</a>. See also \ref bitrl_main "bitrl", a
 reinforcement learning library which builds on _bitsim_ and further expands its control algorithms.
+
 
 
 | ![A simulated robot following a line](line_following_infrared_sonar_lap.gif) | ![An extended Kalman filter fusing the robot's sensors](ekf_sensor_fusion_lap.gif) |
