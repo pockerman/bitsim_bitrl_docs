@@ -66,8 +66,7 @@ reinforcement learning library which builds on _bitsim_ and further expands its 
   how the grids and the landmarks are built.
 - \ref bitsim_parallel_guide runs work on all the cores, and splits a simulation over processes and
   machines.
-- \ref bitsim_software_stack_guide simulates the software that runs on a robot, and its timing; its design is
-  in \ref bitsim_software_stack_design "a design note".
+- \ref bitsim_software_stack_guide simulates the software that runs on a robot, and its timing.
 - \ref bitsim_ros2_guide drives a bitsim robot from ROS 2: teleop, rviz, and navigation stacks.
 
 ## bitrl
