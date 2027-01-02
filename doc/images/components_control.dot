@@ -1,0 +1,31 @@
+// The components of bitsim's src/bitsim/control. To draw it again after a change, from this directory:
+//     dot -Tsvg components_control.dot -o components_control.svg
+digraph control {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_control {
+        label="control"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        pid [label="PID\n[Component]\n\nPIDController"];
+        lqr [label="LQR\n[Component]\n\nLQRController"];
+        mpc [label="MPC\n[Component]\n\nLinearMPC"];
+        line [label="Line following\n[Component]\n\nInfraredLineFollower,\nLineDetourDriver"];
+        quad [label="Quadrotor flight control\n[Component]\n\nQuadrotorFlightController"];
+        wing [label="Fixed wing autopilot\n[Component]\n\nFixedWingAutopilot,\nFixedWingMission"];
+        cmd [label="Commands\n[Component]\n\nDiffDriveVelocityCmd,\nRCCommand"];
+    }
+
+    x_maths [label="maths\n\nQPSolver", fillcolor="#999999", fontcolor="white"];
+    x_dynamics [label="dynamics\n\nThe models of\nthe aircraft", fillcolor="#999999", fontcolor="white"];
+    x_sensors [label="sensors\n\nInfraredSensor", fillcolor="#999999", fontcolor="white"];
+    mpc -> lqr [label="  ends its horizon with"];
+    mpc -> x_maths [label="  solves its problem with"];
+    line -> cmd [label="  gives"];
+    line -> x_sensors [label="  reads"];
+    quad -> cmd [label="  takes"];
+    quad -> x_dynamics [label="  is set up from"];
+    wing -> x_dynamics [label="  is designed from"];
+}

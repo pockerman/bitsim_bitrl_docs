@@ -1,0 +1,126 @@
+// The directories of bitsim's src/bitsim and which uses which, for the page on its architecture.
+// To draw it again after a change, from this directory:
+//     dot -Tsvg bitsim_directories.dot -o bitsim_directories.svg
+digraph directories {
+    rankdir=TB;
+    nodesep=0.35; ranksep=0.9;
+    compound=true; newrank=true;
+    node [shape=box, style="rounded,filled", fillcolor="#438dd5", fontcolor="white", fontname="Helvetica", fontsize=10, margin="0.12,0.06"];
+    edge [color="#9a9a9a", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.6];
+
+    app [label="User application or library\n\nSuch as a robot application, or bitrl", fillcolor="#999999"];
+
+    subgraph cluster_lib {
+        label="bitsimlib [C++20 shared library], built from src/bitsim"; labeljust=l; style="dashed"; color="#1168bd"; fontname="Helvetica"; fontsize=11; fontcolor="#1168bd"; margin=14;
+
+        subgraph cluster_run {
+            label="Running and simulating"; labeljust=l; style="rounded,filled"; fillcolor="#f3f6fa"; color="#c5d3e3"; fontsize=10; fontcolor="#505050";
+            distributed [label="distributed\n\nsplitting a simulation over\nprocesses and computers"];
+            runtime [label="runtime\n\nrunning robot applications\nand software stacks"];
+            cosim [label="cosim\n\ncoupling separate\nsimulations"];
+            {rank=same; cosim -> distributed -> runtime [style=invis];}
+        }
+        subgraph cluster_robot {
+            label="Robots and worlds"; labeljust=l; style="rounded,filled"; fillcolor="#f3f6fa"; color="#c5d3e3"; fontsize=10; fontcolor="#505050";
+            rigid_bodies [label="rigid_bodies\n\ndescribing and simulating\nthe bodies of robots"];
+            worlds [label="worlds\n\nthe environments\nrobots move in"];
+            systems [label="systems\n\nsetting up the\nphysics engine"];
+            {rank=same; worlds -> systems -> rigid_bodies [style=invis];}
+        }
+        subgraph cluster_dev {
+            label="Devices"; labeljust=l; style="rounded,filled"; fillcolor="#f3f6fa"; color="#c5d3e3"; fontsize=10; fontcolor="#505050";
+            actuators [label="actuators\n\nthe devices that\nmove a robot"];
+            sensors [label="sensors\n\nthe devices that\nmeasure"];
+            boards [label="boards\n\nthe boards that\ndrive devices"];
+            {rank=same; boards -> actuators -> sensors [style=invis];}
+        }
+        subgraph cluster_alg {
+            label="Algorithms and models"; labeljust=l; style="rounded,filled"; fillcolor="#f3f6fa"; color="#c5d3e3"; fontsize=10; fontcolor="#505050";
+            control [label="control\n\ncontrol\nalgorithms"];
+            planning [label="planning\n\nplanning\nalgorithms"];
+            estimation [label="estimation\n\nstate estimation\nalgorithms"];
+            trajectory [label="trajectory\n\nmotions\nin time"];
+            dynamics [label="dynamics\n\nmodels of how\nrobots move"];
+            kinematics [label="kinematics\n\nthe geometry\nof mechanisms"];
+            {rank=same; control -> dynamics -> trajectory -> estimation -> kinematics -> planning [style=invis];}
+        }
+        subgraph cluster_base {
+            label="Foundations"; labeljust=l; style="rounded,filled"; fillcolor="#f3f6fa"; color="#c5d3e3"; fontsize=10; fontcolor="#505050";
+            utils [label="utils\n\ngeneral tools, not\nabout robots"];
+            geometry [label="geometry\n\nshapes, positions\nand orientations"];
+            mesh [label="mesh\n\ndividing space\ninto cells"];
+            fem [label="fem\n\nsolving equations\non meshes"];
+            maths [label="maths\n\ngeneral\nmathematics"];
+            network [label="network\n\nsending messages\nover a network"];
+            {rank=same; mesh -> maths -> utils -> fem -> geometry -> network [style=invis];}
+        }
+    }
+
+    app -> runtime [lhead=cluster_lib, label="  links against"];
+
+    // The groups, one under another
+    distributed -> systems [style=invis, weight=20];
+    systems -> actuators [style=invis, weight=20];
+    actuators -> estimation [style=invis, weight=20];
+    estimation -> fem [style=invis, weight=20];
+
+    // An arrow for every directory that includes a header of another
+    actuators -> boards [constraint=false];
+    actuators -> network;
+    boards -> control;
+    boards -> network;
+    control -> dynamics [constraint=false];
+    control -> maths;
+    control -> sensors [constraint=false];
+    cosim -> distributed [constraint=false];
+    cosim -> maths;
+    cosim -> utils;
+    distributed -> network;
+    distributed -> utils;
+    dynamics -> maths;
+    estimation -> dynamics [constraint=false];
+    estimation -> maths;
+    estimation -> trajectory [constraint=false];
+    estimation -> utils;
+    fem -> mesh [constraint=false];
+    kinematics -> geometry;
+    kinematics -> maths;
+    mesh -> geometry [constraint=false];
+    network -> utils [constraint=false];
+    planning -> fem;
+    planning -> geometry;
+    planning -> mesh;
+    rigid_bodies -> actuators;
+    rigid_bodies -> estimation;
+    rigid_bodies -> geometry;
+    rigid_bodies -> network;
+    rigid_bodies -> sensors;
+    rigid_bodies -> utils;
+    runtime -> actuators;
+    runtime -> boards;
+    runtime -> control;
+    runtime -> distributed [constraint=false];
+    runtime -> estimation;
+    runtime -> geometry;
+    runtime -> maths;
+    runtime -> network;
+    runtime -> sensors;
+    runtime -> utils;
+    sensors -> actuators [constraint=false];
+    sensors -> geometry;
+    sensors -> network;
+    sensors -> utils;
+    utils -> control [constraint=false];
+    utils -> dynamics [constraint=false];
+    worlds -> control;
+    worlds -> geometry;
+    worlds -> systems [constraint=false];
+    worlds -> trajectory;
+
+    // Two directories that use each other
+    geometry -> utils [dir=both, color="#c0392b", penwidth=1.8, constraint=false];
+    planning -> worlds [dir=both, color="#c0392b", penwidth=1.8, constraint=false];
+    rigid_bodies -> runtime [dir=both, color="#c0392b", penwidth=1.8, constraint=false];
+    rigid_bodies -> worlds [dir=both, color="#c0392b", penwidth=1.8, constraint=false];
+    sensors -> worlds [dir=both, color="#c0392b", penwidth=1.8, constraint=false];
+}

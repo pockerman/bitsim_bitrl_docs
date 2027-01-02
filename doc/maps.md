@@ -3,7 +3,7 @@
 A map is what a robot knows about where it can go. A planner searches it for a path; an estimator
 measures the robot against it. bitsim holds a map in one of four ways:
 
-- **geometry**, the obstacles as exact shapes: \ref bitsim::planning::BoxWorld "BoxWorld";
+- **geometry**, the obstacles as exact shapes: \ref bitsim::worlds::BoxWorld "BoxWorld";
 - **an occupancy grid**, the floor cut into cells that are free or occupied:
   \ref bitsim::planning::OccupancyGrid "OccupancyGrid";
 - **a probabilistic occupancy grid**, each cell the probability that it is occupied, built from range
@@ -17,7 +17,7 @@ The first two are maps the robot is given; the last two are maps it builds.
 
 | Map | Holds | Built from | Used by | Examples |
 | --- | ----- | ---------- | ------- | -------- |
-| \ref bitsim::planning::BoxWorld "BoxWorld" | a rectangle with box obstacles, a robot radius, a start and a goal | the shapes, by hand | RRT, through its point test; and as the true world a simulated sensor measures | \ref bitsim_example_rrt, \ref bitsim_example_occupancy_mapping, \ref bitsim_example_ekf_slam |
+| \ref bitsim::worlds::BoxWorld "BoxWorld" | a rectangle with box obstacles, a robot radius, a start and a goal | the shapes, by hand | RRT, through its point test; and as the true world a simulated sensor measures | \ref bitsim_example_rrt, \ref bitsim_example_occupancy_mapping, \ref bitsim_example_ekf_slam |
 | \ref bitsim::planning::OccupancyGrid "OccupancyGrid" | free or occupied, a cell | a BoxWorld, rectangles and circles, or a ProbabilityGrid | the grid planners | \ref bitsim_example_grid_planning |
 | \ref bitsim::planning::ProbabilityGrid "ProbabilityGrid" | the probability a cell is occupied, or unknown | range scans from known poses | an OccupancyGrid, by a threshold | \ref bitsim_example_occupancy_mapping |
 | \ref bitsim::estimation::EKFSlam "EKFSlam" | the robot's pose and every landmark's position, with one covariance | odometry, and sightings of the landmarks | the robot itself, to know where it is | \ref bitsim_example_ekf_slam, \ref bitsim_example_ekf_slam_data_association |
@@ -26,7 +26,7 @@ All of them are in metres, in the plane.
 
 ## Geometry: BoxWorld
 
-\ref bitsim::planning::BoxWorld "BoxWorld" is the world [0, width] x [0, height] with axis-aligned
+\ref bitsim::worlds::BoxWorld "BoxWorld" is the world [0, width] x [0, height] with axis-aligned
 boxes in it, the shelves and walls of a warehouse, and a round robot of a given radius. It answers
 three questions, one for each kind of user:
 
@@ -38,9 +38,10 @@ three questions, one for each kind of user:
   range sensor would measure.
 
 @code{.cpp}
-#include "bitsim/planning/box_world.h"
+#include "bitsim/worlds/box_world.h"
 
 using namespace bitsim::planning;
+using bitsim::worlds::BoxWorld;
 
 // 4 x 3 m with one box, a robot of radius 0.2 m, from (0.5, 0.5) to (3.5, 2.5)
 const BoxWorld world(4.0, 3.0, {{1.5, 0.0, 2.0, 2.0}}, 0.2, {0.5, 0.5}, {3.5, 2.5});

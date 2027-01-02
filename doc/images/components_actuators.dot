@@ -1,0 +1,30 @@
+// The components of bitsim's src/bitsim/actuators. To draw it again after a change, from this directory:
+//     dot -Tsvg components_actuators.dot -o components_actuators.svg
+digraph actuators {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_actuators {
+        label="actuators"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        dc [label="DC motor\n[Component]\n\nDCMotor"];
+        servo [label="Servo\n[Component]\n\nServo"];
+        bldc [label="Brushless motor\n[Component]\n\nBLDCMotor, BLDCRotor"];
+        base [label="Backend interface\n[Component]\n\nDCMotorBackendBase,\nServoBackendBase"];
+        sim [label="Simulated backends\n[Component]\n\nSIM_DCMotorBackend,\nSIM_ServoBackend"];
+        real [label="Real backends\n[Component]\n\nMQTT_DCMotorBackend,\nMQTT_ServoBackend", style="rounded,filled,dashed"];
+        power [label="Power\n[Component]\n\nBattery, HBridge"];
+    }
+
+    x_boards [label="boards\n\nThe board that the\nmotors are wired to", fillcolor="#999999", fontcolor="white"];
+    x_network [label="network\n\nMQTT", fillcolor="#999999", fontcolor="white"];
+    dc -> base [label="  asks"];
+    servo -> base [label="  asks"];
+    sim -> base [label="  implement"];
+    real -> base [label="  implement"];
+    sim -> power [label="  draw from"];
+    real -> x_boards [label="  command"];
+    real -> x_network [label="  talk over"];
+}

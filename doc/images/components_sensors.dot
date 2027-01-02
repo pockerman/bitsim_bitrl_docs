@@ -1,0 +1,32 @@
+// The components of bitsim's src/bitsim/sensors. To draw it again after a change, from this directory:
+//     dot -Tsvg components_sensors.dot -o components_sensors.svg
+digraph sensors {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_sensors {
+        label="sensors"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        manager [label="Sensor manager\n[Component]\n\nSensorManager: reads each\nsensor at its own rate"];
+        sensor [label="Sensors\n[Component]\n\nSensorBase, and a class\nfor each kind of sensor"];
+        camera [label="Cameras\n[Component]\n\nDownwardCamera,\nPinholeCamera", style="rounded,filled,dashed"];
+        base [label="Backend interface\n[Component]\n\nSensorBackendBase, and a base\nfor each kind of sensor"];
+        sim [label="Simulated backends\n[Component]\n\nSIM_...Backend,\nwith their errors"];
+        real [label="Real backends\n[Component]\n\nMQTT_...Backend,\nMJPEG_HTTPCameraBackend", style="rounded,filled,dashed"];
+        msg [label="Messages\n[Component]\n\nMessageBase, and a message\nfor each kind of reading"];
+    }
+
+    x_worlds [label="worlds\n\nWorldBase: what there\nis to measure", fillcolor="#999999", fontcolor="white"];
+    x_network [label="network\n\nMQTT", fillcolor="#999999", fontcolor="white"];
+    manager -> sensor [label="  reads"];
+    camera -> sensor [label="  is one of"];
+    sensor -> base [label="  asks"];
+    camera -> base [label="  asks"];
+    sim -> base [label="  implement"];
+    real -> base [label="  implement"];
+    real -> msg [label="  decode"];
+    sim -> x_worlds [label="  measure"];
+    real -> x_network [label="  listen to"];
+}

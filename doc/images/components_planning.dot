@@ -1,0 +1,36 @@
+// The components of bitsim's src/bitsim/planning. To draw it again after a change, from this directory:
+//     dot -Tsvg components_planning.dot -o components_planning.svg
+digraph planning {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_planning {
+        label="planning"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        grid [label="Occupancy grid\n[Component]\n\nOccupancyGrid"];
+        prob [label="Probability grid\n[Component]\n\nProbabilityGrid"];
+        adapt [label="Adaptive map\n[Component]\n\nAdaptiveOccupancyMap"];
+        gsr [label="Graph search\n[Component]\n\na_star, bfs, theta_star"];
+        gsearch [label="Grid search\n[Component]\n\na_star_grid, bfs_grid,\ntheta_star_grid"];
+        msearch [label="Mesh search\n[Component]\n\na_star_mesh, bfs_mesh,\ntheta_star_mesh"];
+        rrt [label="Random trees\n[Component]\n\nRRT"];
+        pot [label="Potential field\n[Component]\n\nPotentialField"];
+        harm [label="Harmonic potential\n[Component]\n\nHarmonicPotential", style="rounded,filled,dashed"];
+    }
+
+    x_worlds [label="worlds\n\nBoxWorld", fillcolor="#999999", fontcolor="white"];
+    x_mesh [label="mesh\n\nQuadMesh", fillcolor="#999999", fontcolor="white"];
+    x_fem [label="fem\n\nPoissonProblem", fillcolor="#999999", fontcolor="white"];
+    gsearch -> gsr [label="  uses"];
+    msearch -> gsr [label="  uses"];
+    gsearch -> grid [label="  searches"];
+    msearch -> adapt [label="  searches"];
+    prob -> grid [label="  becomes"];
+    harm -> adapt [label="  is solved on"];
+    harm -> x_fem [label="  is solved with"];
+    pot -> x_worlds [label="  plans in"];
+    grid -> x_mesh [label="  is a"];
+    adapt -> x_mesh [label="  is on a"];
+}

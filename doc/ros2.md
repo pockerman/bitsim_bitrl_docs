@@ -16,7 +16,7 @@ simulation and on a board in \ref bitsim_example_sim_to_board_line_following. A
 \ref bitsim::runtime::Runner "Runner" steps a \ref bitsim::runtime::SimulationClock "SimulationClock" and
 calls the application at its control period and whenever a sensor has a new reading; the application is
 `bitsim_ros2::DiffDriveBridge`, a \ref bitsim::runtime::RobotApp "RobotApp" for a
-\ref bitsim::runtime::DiffDriveIO "DiffDriveIO" robot:
+\ref bitsim::runtime::DiffDriveInterfaceBase "DiffDriveInterfaceBase" robot:
 
 | Every... | The bridge |
 | -------- | ---------- |

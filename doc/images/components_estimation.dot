@@ -1,0 +1,41 @@
+// The components of bitsim's src/bitsim/estimation, for the page on filtering.
+// To draw it again after a change, from this directory:
+//     dot -Tsvg components_estimation.dot -o components_estimation.svg
+digraph estimation {
+    rankdir=TB;
+    nodesep=0.35; ranksep=0.55;
+    compound=true;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    app [label="User application\n\nGives the readings of the sensors,\nand asks for the state", fillcolor="#999999", fontcolor="white"];
+    robots [label="runtime, rigid_bodies\n\nThe robots, real and in Chrono", fillcolor="#999999", fontcolor="white"];
+
+    subgraph cluster_estimation {
+        label="estimation"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        slam [label="Localisation and mapping\n[Component]\n\nEKFSlam: where the robot is,\nand where the landmarks are"];
+        fusion [label="Sensor fusion\n[Component]\n\nDiffDriveEKF: where a differential\ndrive robot is, from all its sensors"];
+        ekf [label="Extended Kalman filter\n[Component]\n\nExtendedKalmanFilter:\nmodels that are not linear"];
+        kf [label="Kalman filter\n[Component]\n\nKalmanFilter:\nlinear models"];
+        pf [label="Particle filter\n[Component]\n\nParticleFilter: any model,\nand any distribution"];
+        models [label="Bases of models\n[Component]\n\nKFMotionModelBase, KFModelBase:\na model and its matrices"];
+        reckoning [label="Dead reckoning\n[Component]\n\nDiffDriveOdometry, GyroHeading:\nadd up how the robot moved"];
+        calibration [label="Calibration\n[Component]\n\nMagnetometerCalibration:\ntakes the distortions off"];
+
+        {rank=same; slam; fusion; reckoning;}
+        {rank=same; ekf; kf; pf; calibration;}
+        fusion -> kf [style=invis];
+        reckoning -> calibration [style=invis];
+    }
+
+    dynamics [label="dynamics\n\nMotion models of robots", fillcolor="#999999", fontcolor="white"];
+
+    app -> slam [lhead=cluster_estimation, label="  uses any of them"];
+    robots -> reckoning [label="  follow their pose with"];
+    slam -> ekf [label="  is built on"];
+    fusion -> ekf [label="  is built on"];
+    ekf -> dynamics [label="  takes a motion model, such as those of", style=dashed];
+    kf -> models [label="  takes a motion model,\n  which can derive from", style=dashed];
+    {rank=same; app; robots;}
+}

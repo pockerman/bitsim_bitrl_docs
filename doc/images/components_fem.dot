@@ -1,0 +1,27 @@
+// The components of bitsim's src/bitsim/fem. To draw it again after a change, from this directory:
+//     dot -Tsvg components_fem.dot -o components_fem.svg
+digraph fem {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_fem {
+        label="fem"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        poisson [label="Poisson problem\n[Component]\n\nPoissonProblem"];
+        func [label="Functions on a mesh\n[Component]\n\nevaluate, gradient, l2_error,\napply_constraints"];
+        elem [label="Element\n[Component]\n\nq1: the bilinear element"];
+        quad [label="Quadrature\n[Component]\n\ngauss_legendre,\ngauss_legendre_2d"];
+    }
+
+    x_mesh [label="mesh\n\nQuadMesh, NodeField", fillcolor="#999999", fontcolor="white"];
+    x_planning [label="planning\n\nHarmonicPotential", fillcolor="#999999", fontcolor="white"];
+    x_planning -> poisson [label="  solves a"];
+    poisson -> func [label="  uses"];
+    poisson -> elem [label="  is made of"];
+    poisson -> quad [label="  integrates with"];
+    func -> elem [label="  uses"];
+    func -> quad [label="  integrates with"];
+    func -> x_mesh [label="  are on a"];
+}

@@ -27,6 +27,24 @@ The examples that use them:
 | \ref bitsim_example_chrono_diff_drive | the two simulated wheel motors of the differential drive robot |
 | \ref bitsim_example_real_dc_motors | two real DC gear motors on an Arduino, driving the simulated robot: hardware in the loop |
 
+\anchor bitsim_actuators_components
+## The components
+
+The directory `actuators` of `src/bitsim` has the namespace `bitsim::actuators`. The figure shows its components, and the main ways in which they use
+each other. It is the third level of \ref bitsim_architecture "the architecture of bitsim". Like a sensor, a motor has a backend, simulated or real. What is dashed is optional: it needs MQTT.
+
+\image html components_actuators.svg "The components of actuators" width=100%
+
+| Component | Meant for | In the code |
+| --------- | --------- | ----------- |
+| DC motor | what an application commands to turn a wheel | \ref bitsim::actuators::DCMotor "DCMotor" |
+| Servo | what an application commands to hold an angle | \ref bitsim::actuators::Servo "Servo" |
+| Brushless motor | modelling a brushless motor and its commutation | \ref bitsim::actuators::BLDCMotor "BLDCMotor", \ref bitsim::actuators::BLDCRotor "BLDCRotor" |
+| Backend interface | what every backend of a kind of motor must do | \ref bitsim::actuators::backends::DCMotorBackendBase "DCMotorBackendBase", \ref bitsim::actuators::backends::ServoBackendBase "ServoBackendBase" |
+| Simulated backends | modelling a motor, for a simulation | \ref bitsim::actuators::backends::SIM_DCMotorBackend "SIM_DCMotorBackend", \ref bitsim::actuators::backends::SIM_ServoBackend "SIM_ServoBackend" |
+| Real backends | commanding a real motor | \ref bitsim::actuators::backends::MQTT_DCMotorBackend "MQTT_DCMotorBackend", \ref bitsim::actuators::backends::MQTT_ServoBackend "MQTT_ServoBackend" |
+| Power | modelling what feeds the motors | \ref bitsim::actuators::Battery "Battery", \ref bitsim::actuators::HBridge "HBridge" |
+
 ## The DC motor
 
 A \ref bitsim::actuators::DCMotor "DCMotor" runs in **speed control**: the application sets the speed its
@@ -186,3 +204,23 @@ DC-equivalent model, \ref bitsim::actuators::DCEquivalentState "DCEquivalentStat
 a brushed one. The `hall_offset` of the constructor misplaces the Hall sensors, to show what a controller
 that sees the wrong sector does. \ref bitsim_example_bldc_motor explains the motor, compares the two models
 and puts one in the shoulder of an arm.
+
+## The boards
+
+A real motor is wired to a board, which the application talks to.
+
+\anchor bitsim_boards_components
+### The components of the boards
+
+The directory `boards` of `src/bitsim` has the namespace `bitsim::boards`. The figure shows its components, and the main ways in which they use
+each other. It is the third level of \ref bitsim_architecture "the architecture of bitsim". A board stands between the application and the devices wired to it. What is dashed is optional: it needs MQTT.
+
+\image html components_boards.svg "The components of boards" width=83%
+
+| Component | Meant for | In the code |
+| --------- | --------- | ----------- |
+| Motor board | what every board that drives DC motors must do | \ref bitsim::boards::DCMotorBoardBase "DCMotorBoardBase" |
+| Arduino with motors | driving DC motors on an Arduino | \ref bitsim::boards::arduino::DCArduinoBoardImpl "DCArduinoBoardImpl" |
+| Arduino connection | sending commands of your own to an Arduino, over USB or WiFi | \ref bitsim::boards::arduino::ArduinoConnectorBase "ArduinoConnectorBase", \ref bitsim::boards::arduino::ArduinoConnectorUSBBase "ArduinoConnectorUSBBase", \ref bitsim::boards::arduino::ArduinoConnectorWIFIBase "ArduinoConnectorWIFIBase" |
+| Messages | the form in which commands and reports travel | \ref bitsim::boards::DCMotorsCommand "DCMotorsCommand", \ref bitsim::boards::DCMotorsState "DCMotorsState", \ref bitsim::boards::ServoCommand "ServoCommand", \ref bitsim::boards::ServoState "ServoState" |
+| Radio link | flying a quadrotor in the place of its radio transmitter | \ref bitsim::boards::RCTransmitterBase "RCTransmitterBase", \ref bitsim::boards::SIM_RCLink "SIM_RCLink" |

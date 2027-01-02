@@ -1122,6 +1122,28 @@ in its core's colour, waiting in grey, missed deadlines in red:
 python -m bitsim.stack_trace trace.csv --output gantt.png --from 0 --to 0.1
 ```
 
+\anchor bitsim_software_stack_components
+## The components of the runtime
+
+All of the above is in the directory `runtime` of `src/bitsim`, and the namespace `bitsim::runtime`. The figure shows its components, and the main ways in
+which they use each other. It is the third level of \ref bitsim_architecture "the architecture of bitsim". What is dashed is optional: it needs Chrono.
+
+\image html components_runtime.svg "The components of the runtime" width=100%
+
+| Component | Meant for | Classes |
+| --------- | --------- | ------- |
+| Stack description | saying what a stack is made of, in code or in a file | \ref bitsim::runtime::CoreConfig "CoreConfig", \ref bitsim::runtime::ProcessConfig "ProcessConfig", \ref bitsim::runtime::TaskConfig "TaskConfig", \ref bitsim::runtime::TopicConfig "TopicConfig", \ref bitsim::runtime::ChainConfig "ChainConfig", \ref bitsim::runtime::ExecutionTimeBase "ExecutionTimeBase", \ref bitsim::runtime::TaskRegistry "TaskRegistry" |
+| Stack simulation | running a stack in simulated time | \ref bitsim::runtime::StackSimulation "StackSimulation" |
+| Stack on threads | running a stack for real, in one program | \ref bitsim::runtime::StackRunner "StackRunner" |
+| Stack as processes | running a stack for real, each process on its own | \ref bitsim::runtime::StackLauncher "StackLauncher" |
+| Report | saying what happened in a run | \ref bitsim::runtime::StackReport "StackReport" |
+| Process clocks | the clock that each simulated process reads | \ref bitsim::runtime::ProcessClock "ProcessClock" |
+| Task interface | writing a task, and its topics | \ref bitsim::runtime::TaskBase "TaskBase", \ref bitsim::runtime::TaskContextBase "TaskContextBase" |
+| Ready-made tasks | tasks that many stacks need | \ref bitsim::runtime::SensorTask "SensorTask", \ref bitsim::runtime::DiffDriveAppTasks "DiffDriveAppTasks", \ref bitsim::runtime::ClockSyncClientTask "ClockSyncClientTask" |
+| Application | writing what a robot does, and running it | \ref bitsim::runtime::RobotApp "RobotApp", \ref bitsim::runtime::Runner "Runner", \ref bitsim::runtime::Clock "Clock" |
+| Robot interfaces | what an application sees of a robot | \ref bitsim::runtime::RobotInterfaceBase "RobotInterfaceBase", \ref bitsim::runtime::DiffDriveInterfaceBase "DiffDriveInterfaceBase" |
+| Robots and plants | the robot behind the interface: a real one, or one simulated with the stack | \ref bitsim::runtime::BoardDiffDriveRobot "BoardDiffDriveRobot", \ref bitsim::runtime::PlantBase "PlantBase" |
+
 ## Examples
 
 The section `15_robot_software_stack` starts with the hello world examples of this guide:

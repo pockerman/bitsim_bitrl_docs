@@ -1,0 +1,26 @@
+// The components of bitsim's src/bitsim/cosim. To draw it again after a change, from this directory:
+//     dot -Tsvg components_cosim.dot -o components_cosim.svg
+digraph cosim {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_cosim {
+        label="cosim"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        sim [label="In one process\n[Component]\n\nCoSimulation"];
+        part [label="Over processes\n[Component]\n\nCoSimParticipant"];
+        sub [label="Subsystem\n[Component]\n\nCoSimSubsystem,\nOdeSubsystem"];
+        coupling [label="Coupling\n[Component]\n\nCouplingLayout,\nCouplingConfig"];
+    }
+
+    x_distributed [label="distributed\n\nSynchroniser, Transport", fillcolor="#999999", fontcolor="white"];
+    x_utils [label="utils\n\nThreadPool", fillcolor="#999999", fontcolor="white"];
+    sim -> sub [label="  steps all"];
+    sim -> coupling [label="  follows"];
+    part -> sub [label="  steps one"];
+    part -> coupling [label="  follows"];
+    part -> x_distributed [label="  meets the others over"];
+    sim -> x_utils [label="  can use"];
+}

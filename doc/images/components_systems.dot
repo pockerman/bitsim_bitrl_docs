@@ -1,0 +1,22 @@
+// The components of bitsim's src/bitsim/systems. To draw it again after a change, from this directory:
+//     dot -Tsvg components_systems.dot -o components_systems.svg
+digraph systems {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_systems {
+        label="systems"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        system [label="System\n[Component]\n\nsetup_chrono_system", style="rounded,filled,dashed"];
+        solver [label="Solver\n[Component]\n\nsetup_chrono_solver", style="rounded,filled,dashed"];
+    }
+
+    x_chrono [label="Project Chrono\n\nChSystem", fillcolor="#999999", fontcolor="white"];
+    x_worlds [label="worlds\n\nThe line following world", fillcolor="#999999", fontcolor="white"];
+    x_worlds -> system [label="  sets up with"];
+    x_worlds -> solver [label="  sets up with"];
+    system -> x_chrono [label="  sets up"];
+    solver -> x_chrono [label="  sets up"];
+}

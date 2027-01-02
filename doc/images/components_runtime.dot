@@ -1,0 +1,51 @@
+// The components of bitsim's src/bitsim/runtime, for the page on the software stack.
+// To draw it again after a change, from this directory:
+//     dot -Tsvg components_runtime.dot -o components_runtime.svg
+digraph runtime {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_runtime {
+        label="runtime"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        launcher [label="Stack as processes\n[Component]\n\nStackLauncher: a process of the\ncomputer for each of the stack"];
+        srunner [label="Stack on threads\n[Component]\n\nStackRunner: runs the\ntasks in real time"];
+        simulation [label="Stack simulation\n[Component]\n\nStackSimulation: runs the\ntasks in simulated time"];
+        report [label="Report\n[Component]\n\nStackReport: the trace\nand the statistics"];
+        description [label="Stack description\n[Component]\n\nCores, processes, tasks, topics, execution\ntimes; stack files, TaskRegistry"];
+        clocks [label="Process clocks\n[Component]\n\nProcessClock: offset,\ndrift, jitter"];
+        tasks [label="Ready-made tasks\n[Component]\n\nSensorTask, DiffDriveAppTasks,\nclock synchronisation"];
+        taskif [label="Task interface\n[Component]\n\nTaskBase, TaskContextBase,\nPublisher, Subscription"];
+        app [label="Application\n[Component]\n\nRobotApp, Runner, Clock"];
+        robots [label="Robots and plants\n[Component]\n\nBoardDiffDriveRobot,\nCHRONO_DiffDrivePlant"];
+        interface [label="Robot interfaces\n[Component]\n\nRobotInterfaceBase,\nDiffDriveInterfaceBase"];
+    }
+
+    distributed [label="distributed\n\nTransports: MQTT,\nUnix sockets", fillcolor="#999999", fontcolor="white"];
+    bodies [label="rigid_bodies\n\nRobots in Chrono", fillcolor="#999999", fontcolor="white", style="rounded,filled,dashed"];
+    devices [label="sensors, actuators, boards\n\nThe devices of a robot", fillcolor="#999999", fontcolor="white"];
+
+    launcher -> srunner [label="  runs one per process"];
+    launcher -> description [label="  reads"];
+    launcher -> report [label="  merges"];
+    launcher -> distributed [label="  sends messages over"];
+    srunner -> description [label="  runs"];
+    srunner -> report [label="  writes"];
+    srunner -> taskif [label="  calls"];
+    simulation -> description [label="  runs"];
+    simulation -> report [label="  writes"];
+    simulation -> taskif [label="  calls"];
+    simulation -> clocks [label="  gives each process"];
+    simulation -> robots [label="  steps the plant"];
+    description -> tasks [label="  makes, by type"];
+    tasks -> taskif [label="  implement"];
+    tasks -> app [label="  run as tasks"];
+    tasks -> interface [label="  read and command"];
+    app -> interface [label="  sees the robot through"];
+    robots -> interface [label="  implement"];
+    robots -> bodies [label="  simulate", style=dashed];
+    robots -> devices [label="  drive"];
+    interface -> devices [label="  gives the sensors"];
+}

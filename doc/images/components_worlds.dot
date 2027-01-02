@@ -1,0 +1,31 @@
+// The components of bitsim's src/bitsim/worlds. To draw it again after a change, from this directory:
+//     dot -Tsvg components_worlds.dot -o components_worlds.svg
+digraph worlds {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_worlds {
+        label="worlds"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        base [label="World interface\n[Component]\n\nWorldBase"];
+        box [label="Box world\n[Component]\n\nBoxWorld"];
+        chrono [label="Chrono world\n[Component]\n\nCHRONO_World", style="rounded,filled,dashed"];
+        ground [label="Ground\n[Component]\n\nadd_chrono_ground", style="rounded,filled,dashed"];
+        cbox [label="Box world in Chrono\n[Component]\n\nadd_chrono_box_world", style="rounded,filled,dashed"];
+        line [label="Line following world\n[Component]\n\nCHRONO_LineFollowingWorld", style="rounded,filled,dashed"];
+    }
+
+    x_planning [label="planning\n\nOccupancyGrid,\nAdaptiveOccupancyMap", fillcolor="#999999", fontcolor="white"];
+    x_bodies [label="rigid_bodies\n\nCHRONO_DiffDriveRobot", fillcolor="#999999", fontcolor="white"];
+    x_systems [label="systems\n\nSetting up Chrono", fillcolor="#999999", fontcolor="white"];
+    chrono -> base [label="  implements"];
+    box -> base [label="  answers rays\n  with the RayHit of"];
+    cbox -> box [label="  builds"];
+    cbox -> ground [label="  takes its\n  material from"];
+    line -> ground [label="  stands on"];
+    box -> x_planning [label="  becomes"];
+    line -> x_bodies [label="  holds"];
+    line -> x_systems [label="  is set up with"];
+}

@@ -12,10 +12,10 @@ modelled and what that model leaves out, and the messages the real ones send.
 
 | Sensor | Measures | Values | Simulated by | Real, over | Robot file |
 | ------ | -------- | ------ | ------------ | ---------- | ---------- |
-| \ref bitsim::sensors::UltrasonicSensor "UltrasonicSensor" | distance to the nearest obstacle along its beam | 1, [m] | \ref bitsim::sensors::backends::CHRONO_UltrasonicBackend "CHRONO_UltrasonicBackend" | \ref bitsim::sensors::backends::MQTT_UltrasonicBackend "MQTT_UltrasonicBackend" | `front-sonar`, `rear-sonar` |
-| \ref bitsim::sensors::LidarSensor "LidarSensor" | distances all around, in the plane of the robot | one per beam, [m] | \ref bitsim::sensors::backends::CHRONO_LidarBackend "CHRONO_LidarBackend" | | `lidar` |
-| \ref bitsim::sensors::InfraredSensor "InfraredSensor" | reflectance of the floor under each element | one per element, in [0, 1] | \ref bitsim::sensors::backends::CHRONO_InfraredBackend "CHRONO_InfraredBackend" | \ref bitsim::sensors::backends::MQTT_InfraredBackend "MQTT_InfraredBackend" | `line-sensor` |
-| \ref bitsim::sensors::IMUSensor "IMUSensor" | specific force and angular velocity | 6, [m/s²] and [rad/s] | \ref bitsim::sensors::backends::CHRONO_IMUBackend "CHRONO_IMUBackend" | \ref bitsim::sensors::backends::MQTT_IMUBackend "MQTT_IMUBackend" | `imu` |
+| \ref bitsim::sensors::UltrasonicSensor "UltrasonicSensor" | distance to the nearest obstacle along its beam | 1, [m] | \ref bitsim::sensors::backends::SIM_UltrasonicBackend "SIM_UltrasonicBackend" | \ref bitsim::sensors::backends::MQTT_UltrasonicBackend "MQTT_UltrasonicBackend" | `front-sonar`, `rear-sonar` |
+| \ref bitsim::sensors::LidarSensor "LidarSensor" | distances all around, in the plane of the robot | one per beam, [m] | \ref bitsim::sensors::backends::SIM_LidarBackend "SIM_LidarBackend" | | `lidar` |
+| \ref bitsim::sensors::InfraredSensor "InfraredSensor" | reflectance of the floor under each element | one per element, in [0, 1] | \ref bitsim::sensors::backends::SIM_InfraredBackend "SIM_InfraredBackend" | \ref bitsim::sensors::backends::MQTT_InfraredBackend "MQTT_InfraredBackend" | `line-sensor` |
+| \ref bitsim::sensors::IMUSensor "IMUSensor" | specific force and angular velocity | 6, [m/s²] and [rad/s] | \ref bitsim::sensors::backends::SIM_IMUBackend "SIM_IMUBackend" | \ref bitsim::sensors::backends::MQTT_IMUBackend "MQTT_IMUBackend" | `imu` |
 | \ref bitsim::sensors::MagnetometerSensor "MagnetometerSensor" | the magnetic field | 3, [µT] | \ref bitsim::sensors::backends::SIM_MagnetometerBackend "SIM_MagnetometerBackend" | \ref bitsim::sensors::backends::MQTT_MagnetometerBackend "MQTT_MagnetometerBackend" | type `magnetometer`, on a board |
 | \ref bitsim::sensors::GPSSensor "GPSSensor" | position and velocity on the Earth | 7: fix, [deg], [m], [m/s] | \ref bitsim::sensors::backends::SIM_GPSBackend "SIM_GPSBackend" | \ref bitsim::sensors::backends::MQTT_GPSBackend "MQTT_GPSBackend" | type `gps`, on a board |
 | \ref bitsim::sensors::BatteryMonitorSensor "BatteryMonitorSensor" | a battery's voltage and current | 4: [V], [A], charge, cut off | \ref bitsim::sensors::backends::SIM_BatteryMonitorBackend "SIM_BatteryMonitorBackend" | \ref bitsim::sensors::backends::MQTT_BatteryMonitorBackend "MQTT_BatteryMonitorBackend" | type `battery-monitor`, on a board |
@@ -65,6 +65,24 @@ The examples that use them:
 | \ref bitsim_example_ekf_sensor_fusion_mqtt | GPS fixes that come over MQTT, fused with an extended Kalman filter |
 | \ref bitsim_example_ekf_sensor_fusion | all of them, the camera, the infrared elements, both ultrasonic sensors, the IMU and the encoders, fused with an extended Kalman filter |
 
+\anchor bitsim_sensors_components
+## The components
+
+The directory `sensors` of `src/bitsim` has the namespace `bitsim::sensors`. The figure shows its components, and the main ways in which they use
+each other. It is the third level of \ref bitsim_architecture "the architecture of bitsim". A sensor does not measure by itself: it asks a backend, simulated or real. What is dashed is optional: it needs MQTT or OpenCV.
+
+\image html components_sensors.svg "The components of sensors" width=95%
+
+| Component | Meant for | In the code |
+| --------- | --------- | ----------- |
+| Sensor manager | reading the sensors of a robot, each at its own rate | \ref bitsim::sensors::SensorManager "SensorManager" |
+| Sensors | what an application reads, whatever is behind it | \ref bitsim::sensors::SensorBase "SensorBase", \ref bitsim::sensors::LidarSensor "LidarSensor", \ref bitsim::sensors::UltrasonicSensor "UltrasonicSensor", \ref bitsim::sensors::InfraredSensor "InfraredSensor", \ref bitsim::sensors::IMUSensor "IMUSensor", \ref bitsim::sensors::MagnetometerSensor "MagnetometerSensor", \ref bitsim::sensors::GPSSensor "GPSSensor", \ref bitsim::sensors::BatteryMonitorSensor "BatteryMonitorSensor" |
+| Cameras | taking pictures of the floor, and finding a line in them | \ref bitsim::sensors::DownwardCamera "DownwardCamera", \ref bitsim::sensors::PinholeCamera "PinholeCamera", \ref bitsim::sensors::PinholeCameraModel "PinholeCameraModel" |
+| Backend interface | what every backend of a kind of sensor must do | \ref bitsim::sensors::backends::SensorBackendBase "SensorBackendBase", \ref bitsim::sensors::backends::CameraBackendBase "CameraBackendBase" |
+| Simulated backends | measuring a simulated world, with the noise and the limits of a device | \ref bitsim::sensors::backends::SIM_LidarBackend "SIM_LidarBackend", \ref bitsim::sensors::backends::SIM_UltrasonicBackend "SIM_UltrasonicBackend", \ref bitsim::sensors::backends::SIM_IMUBackend "SIM_IMUBackend", \ref bitsim::sensors::backends::IMUErrors "IMUErrors" |
+| Real backends | receiving what a real device measured | \ref bitsim::sensors::backends::MQTT_IMUBackend "MQTT_IMUBackend", \ref bitsim::sensors::backends::MQTT_UltrasonicBackend "MQTT_UltrasonicBackend", \ref bitsim::sensors::backends::MJPEG_HTTPCameraBackend "MJPEG_HTTPCameraBackend" |
+| Messages | the form in which readings travel | \ref bitsim::sensors::MessageBase "MessageBase", \ref bitsim::sensors::IMUMessage "IMUMessage", \ref bitsim::sensors::SensorReading "SensorReading" |
+
 ## How a sensor works
 
 A sensor is two objects:
@@ -77,9 +95,12 @@ A sensor is two objects:
   the values come from, a simulation or a board.
 
 @code{.cpp}
-auto sonar = bitsim::sensors::UltrasonicSensor::create("SIMULATION", "front");
+// the world that the sensor measures, here a Chrono system, and the body that it is mounted on
+auto world = std::make_shared<bitsim::worlds::CHRONO_World>(&system);
+world->add_body("chassis", chassis);
+
+auto sonar = bitsim::sensors::UltrasonicSensor::create("SIMULATION", "front", world, "chassis");
 sonar->range_backend()->set_max_distance(4.0);
-sonar->backend_ptr()->set_chrono_body(chassis);
 sonar->init();                                  // enable it
 
 const auto &values = sonar->read_values();      // read the backend
@@ -95,7 +116,8 @@ const auto distance = sonar->distance();        // the last values, without read
   application calls `read_values()` that often. The examples keep a `next_read` time per sensor.
 - `last_read_values()` gives the values of the last read.
 
-Every sensor type has a `create(backend_type, name)` that makes the backend from its name:
+Every sensor type has a `create(backend_type, name, ...)` that makes the backend from its name. A simulated backend also needs the
+world that it measures:
 
 | Name | Backend |
 | ---- | ------- |
@@ -133,7 +155,7 @@ distance to the nearest thing that reflects the sound in a cone in front of it.
 
 ### The simulated sensor
 
-\ref bitsim::sensors::backends::CHRONO_UltrasonicBackend "CHRONO_UltrasonicBackend" casts rays
+\ref bitsim::sensors::backends::SIM_UltrasonicBackend "SIM_UltrasonicBackend" casts rays
 into the Chrono world with its collision system. The sensor sits at `frame_pos` on its body and
 looks along the body's x axis turned by `yaw` about z: 0 ahead, 180 behind. It casts `n_rays` rays fanned evenly across `beam_angle` in the
 body's x-y plane, and reads the distance to the nearest hit:
@@ -196,7 +218,7 @@ return, because the return was lost or what it struck was closer than `min_range
 
 ### The simulated lidar
 
-\ref bitsim::sensors::backends::CHRONO_LidarBackend "CHRONO_LidarBackend" casts one ray per beam
+\ref bitsim::sensors::backends::SIM_LidarBackend "SIM_LidarBackend" casts one ray per beam
 into the Chrono world, from `frame_pos` on its body, in the body's x-y plane. The `n_beams` beams
 spread evenly over `field_of_view` about `yaw`; beam \f$i\f$ points
 
@@ -253,7 +275,7 @@ value is below the sensor's `threshold`, 0.5 by default, is over something dark:
 
 ### The simulated elements
 
-\ref bitsim::sensors::backends::CHRONO_InfraredBackend "CHRONO_InfraredBackend" carries the
+\ref bitsim::sensors::backends::SIM_InfraredBackend "SIM_InfraredBackend" carries the
 elements on a Chrono body. The floor is a function that gives the reflectance at each point of
 the world, and each element reads it at the point straight below it:
 
@@ -264,7 +286,7 @@ v_i = \mathrm{clamp}\left(F(x_i, y_i),\ 0,\ 1\right), \qquad
 
 where \f$p_i\f$ is where element \f$i\f$ is on the body and \f$T_{\text{body}}\f$ the pose of the
 body. Set the floor with
-\ref bitsim::sensors::backends::CHRONO_InfraredBackend::set_floor "set_floor", or for a robot with
+\ref bitsim::worlds::CHRONO_World::set_floor "CHRONO_World::set_floor", or for a robot with
 \ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot::set_floor "CHRONO_DiffDriveRobot::set_floor".
 For a floor that is a picture, \ref bitsim::sensors::FloorImage::reflectance "FloorImage::reflectance"
 gives the brightness of the pixel at a point, its luma divided by 255, and white outside the
@@ -320,7 +342,7 @@ gyroscope, along the axes of its board.
 
 ### The simulated IMU
 
-\ref bitsim::sensors::backends::CHRONO_IMUBackend "CHRONO_IMUBackend" takes the motion of its body
+\ref bitsim::sensors::backends::SIM_IMUBackend "SIM_IMUBackend" takes the motion of its body
 from Chrono. The IMU sits at \f$r\f$ from the centre of the body, so it accelerates by
 
 \f[
@@ -852,8 +874,8 @@ To add a kind of sensor, follow the three that are there:
    exception, for a message it cannot read.
 2. A backend base in `sensors/backends`, derived from
    \ref bitsim::sensors::backends::SensorBackendBase "SensorBackendBase", with the settings common
-   to every backend, a `load(json)` that reads them, and a `create(backend_type)`.
-3. A `CHRONO_` backend that models the sensor from its body, and an `MQTT_` backend that reads the
+   to every backend, a `load(json)` that reads them, and a `create(backend_type, ...)`.
+3. A `SIM_` backend that models the sensor in a \ref bitsim::worlds::WorldBase "WorldBase", and an `MQTT_` backend that reads the
    message through an \ref bitsim::sensors::backends::MQTT_SensorChannel "MQTT_SensorChannel".
 4. The sensor, derived from \ref bitsim::sensors::SensorBase "SensorBase", with accessors that say
    what its values mean.
