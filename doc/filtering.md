@@ -1,7 +1,5 @@
 \page bitsim_filtering_guide Filtering
 
-# Filtering
-
 > **TODO**: this page is still to be written. Until then, the examples below explain what _bitsim_ has.
 
 A robot does not know its state, for example where it is. It estimates it, from sensors that are noisy and
