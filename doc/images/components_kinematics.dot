@@ -1,0 +1,26 @@
+// The components of bitsim's src/bitsim/kinematics. To draw it again after a change, from this directory:
+//     dot -Tsvg components_kinematics.dot -o components_kinematics.svg
+digraph kinematics {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_kinematics {
+        label="kinematics"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        planar [label="Planar arm\n[Component]\n\nPlanarArm", style="rounded,filled,dashed"];
+        spatial [label="Spatial arm\n[Component]\n\nSpatialArm, spatial_fk,\nspatial_ik", style="rounded,filled,dashed"];
+        dh [label="Denavit-Hartenberg\n[Component]\n\nDHRow, dh_fk", style="rounded,filled,dashed"];
+        joint [label="Joint\n[Component]\n\njoint_rotation", style="rounded,filled,dashed"];
+    }
+
+    x_geometry [label="geometry\n\nRotations", fillcolor="#999999", fontcolor="white"];
+    x_chrono [label="Project Chrono\n\nChFrame", fillcolor="#999999", fontcolor="white"];
+    planar -> joint [label="  turns"];
+    spatial -> joint [label="  turns"];
+    dh -> joint [label="  turns"];
+    dh -> spatial [label="  has the table of"];
+    joint -> x_geometry [label="  uses"];
+    joint -> x_chrono [label="  gives"];
+}

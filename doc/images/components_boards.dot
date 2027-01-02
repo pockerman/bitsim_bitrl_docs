@@ -1,0 +1,25 @@
+// The components of bitsim's src/bitsim/boards. To draw it again after a change, from this directory:
+//     dot -Tsvg components_boards.dot -o components_boards.svg
+digraph boards {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_boards {
+        label="boards"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        motor [label="Motor board\n[Component]\n\nDCMotorBoardBase"];
+        arduino [label="Arduino with motors\n[Component]\n\nDCArduinoBoardImpl", style="rounded,filled,dashed"];
+        connect [label="Arduino connection\n[Component]\n\nArduinoConnectorUSBBase,\nArduinoConnectorWIFIBase"];
+        msg [label="Messages\n[Component]\n\nDCMotorsCommand, DCMotorsState,\nServoCommand, ServoState"];
+        rc [label="Radio link\n[Component]\n\nRCTransmitterBase,\nSIM_RCLink"];
+    }
+
+    x_network [label="network\n\nMQTT", fillcolor="#999999", fontcolor="white"];
+    x_control [label="control\n\nRCCommand: the sticks\nof the transmitter", fillcolor="#999999", fontcolor="white"];
+    arduino -> motor [label="  implements"];
+    arduino -> msg [label="  sends and reads"];
+    arduino -> x_network [label="  talks over"];
+    rc -> x_control [label="  sends"];
+}

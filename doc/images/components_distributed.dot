@@ -1,0 +1,34 @@
+// The components of bitsim's src/bitsim/distributed. To draw it again after a change, from this directory:
+//     dot -Tsvg components_distributed.dot -o components_distributed.svg
+digraph distributed {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_distributed {
+        label="distributed"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        sync [label="Synchronisation\n[Component]\n\nSynchroniser"];
+        ghosts [label="Ghosts\n[Component]\n\nCHRONO_Ghosts", style="rounded,filled,dashed"];
+        state [label="State messages\n[Component]\n\nStateMessage, BodyState"];
+        transport [label="Transport interface\n[Component]\n\nTransport"];
+        registry [label="Transport registry\n[Component]\n\nMessageTransportRegistry"];
+        bus [label="Between threads\n[Component]\n\nInProcessBus"];
+        unix [label="Between processes\n[Component]\n\nUnixSocketTransport"];
+        mqtt [label="Between computers\n[Component]\n\nMQTT_Transport", style="rounded,filled,dashed"];
+        lossy [label="Losses\n[Component]\n\nLossyTransport"];
+    }
+
+    x_network [label="network\n\nMQTT", fillcolor="#999999", fontcolor="white"];
+    ghosts -> sync [label="  shows the peers of"];
+    sync -> state [label="  exchanges"];
+    sync -> transport [label="  sends over"];
+    registry -> unix [label="  makes"];
+    registry -> mqtt [label="  makes"];
+    bus -> transport [label="  gives each\n  thread a"];
+    unix -> transport [label="  implements"];
+    mqtt -> transport [label="  implements"];
+    lossy -> transport [label="  wraps"];
+    mqtt -> x_network [label="  uses"];
+}

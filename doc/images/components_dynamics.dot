@@ -1,0 +1,28 @@
+// The components of bitsim's src/bitsim/dynamics. To draw it again after a change, from this directory:
+//     dot -Tsvg components_dynamics.dot -o components_dynamics.svg
+digraph dynamics {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_dynamics {
+        label="dynamics"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        concept [label="Motion model\n[Component]\n\nmotion_model"];
+        ground [label="Ground vehicles\n[Component]\n\nDiffDriveKinematics,\nBicycleKinematics"];
+        cart [label="Cart-pole\n[Component]\n\nCartPoleDynamics"];
+        quad [label="Quadrotor\n[Component]\n\nQuadrotorDynamics,\nPlanarQuadrotorDynamics"];
+        wing [label="Fixed wing aircraft\n[Component]\n\nFixedWingDynamics"];
+        trim [label="Trim\n[Component]\n\nFixedWingTrim,\nFixedWingLinearModel"];
+        state [label="State\n[Component]\n\nSysState"];
+    }
+
+    ground -> concept [label="  satisfy", style=dashed];
+    cart -> concept [label="  satisfies", style=dashed];
+    quad -> concept [label="  satisfy", style=dashed];
+    wing -> concept [label="  satisfies", style=dashed];
+    trim -> wing [label="  is worked out from"];
+    ground -> state [label="  keep"];
+    quad -> state [label="  keep"];
+}

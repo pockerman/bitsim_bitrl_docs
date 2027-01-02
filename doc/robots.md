@@ -84,6 +84,22 @@ both are in \ref bitsim::consts::data_dir "data_dir()": the directory in the `BI
 environment variable if it is set, otherwise the source tree bitsim was built from if it is still there, and
 otherwise the files an installed bitsim put in `share/bitsim`.
 
+\anchor bitsim_rigid_bodies_components
+### The components of the rigid bodies
+
+The directory `rigid_bodies` of `src/bitsim` has the namespace `bitsim::rb`. The figure shows its components, and the main ways in which they use
+each other. It is the third level of \ref bitsim_architecture "the architecture of bitsim". There are two parts, which do not use each other yet: a description of any robot, read from and written to URDF, and the robots simulated in Chrono, which are described in JSON. What is dashed is optional: it needs Chrono.
+
+\image html components_rigid_bodies.svg "The components of rigid_bodies" width=100%
+
+| Component | Meant for | In the code |
+| --------- | --------- | ----------- |
+| URDF model | reading, checking and writing the description of a robot | \ref bitsim::rb::urdf::URDFModel "URDFModel", \ref bitsim::rb::urdf::URDFReader "URDFReader", \ref bitsim::rb::urdf::URDFWriter "URDFWriter" |
+| Links and joints | describing the bodies of a robot, and how they are joined | \ref bitsim::rb::Link "Link", \ref bitsim::rb::Joint "Joint" |
+| Differential drive robot | simulating a robot, its motors and its sensors | \ref bitsim::rb::bitsim_chrono::CHRONO_DiffDriveRobot "CHRONO_DiffDriveRobot" |
+| Pose | where a simulated body is | \ref bitsim::rb::bitsim_chrono::CHRONO_RobotPose "CHRONO_RobotPose" |
+| Contacts | counting what a robot bumps into | \ref bitsim::rb::bitsim_chrono::ContactCounter "ContactCounter" |
+
 ## The vehicle models
 
 The vehicle models are the equations of motion of a vehicle, with no physics engine: each takes the state
@@ -119,3 +135,21 @@ flight dynamics of a small fixed wing aircraft, after Beard and McLain's _Small 
 with wind, lift that stalls, drag, the side force and the moments, a propeller driven by a DC motor, and a
 landing gear on the ground. \ref bitsim_example_fixed_wing_flight trims it, designs an autopilot from its
 linearised dynamics, and flies it from takeoff to landing.
+
+\anchor bitsim_dynamics_components
+### The components of the vehicle models
+
+The directory `dynamics` of `src/bitsim` has the namespace `bitsim::dynamics`. The figure shows its components, and the main ways in which they use
+each other. It is the third level of \ref bitsim_architecture "the architecture of bitsim". The models do not need Chrono, and share no base class. A dashed arrow is a concept that a model satisfies.
+
+\image html components_dynamics.svg "The components of dynamics" width=72%
+
+| Component | Meant for | In the code |
+| --------- | --------- | ----------- |
+| Motion model | what a model that is stepped has: step(), state(), time() | \ref bitsim::dynamics::motion_model "motion_model" |
+| Ground vehicles | how a vehicle on wheels moves | \ref bitsim::dynamics::DiffDriveKinematics "DiffDriveKinematics", \ref bitsim::dynamics::BicycleKinematics "BicycleKinematics" |
+| Cart-pole | a pole balanced on a cart, to try controllers on | \ref bitsim::dynamics::CartPoleDynamics "CartPoleDynamics" |
+| Quadrotor | how a quadrotor flies, in space or in a plane | \ref bitsim::dynamics::QuadrotorDynamics "QuadrotorDynamics", \ref bitsim::dynamics::PlanarQuadrotorDynamics "PlanarQuadrotorDynamics" |
+| Fixed wing aircraft | how an aircraft flies | \ref bitsim::dynamics::FixedWingDynamics "FixedWingDynamics" |
+| Trim | finding steady flight, and a linear model around it | \ref bitsim::dynamics::FixedWingTrim "FixedWingTrim", \ref bitsim::dynamics::FixedWingLinearModel "FixedWingLinearModel" |
+| State | the named values of a state | \ref bitsim::dynamics::SysState "SysState" |

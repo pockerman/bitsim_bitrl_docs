@@ -1,0 +1,20 @@
+// The components of bitsim's src/bitsim/trajectory. To draw it again after a change, from this directory:
+//     dot -Tsvg components_trajectory.dot -o components_trajectory.svg
+digraph trajectory {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_trajectory {
+        label="trajectory"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        p2p [label="Point to point\n[Component]\n\nPointToPoint"];
+        base [label="Time scaling\n[Component]\n\nTimeScaling"];
+        laws [label="Laws of motion\n[Component]\n\nCubicTimeScaling, QuinticTimeScaling,\nTrapezoidalTimeScaling"];
+        track [label="Track\n[Component]\n\nRoundedRectangle"];
+    }
+
+    p2p -> base [label="  is timed by"];
+    laws -> base [label="  implement"];
+}

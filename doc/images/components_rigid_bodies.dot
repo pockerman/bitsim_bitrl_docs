@@ -1,0 +1,29 @@
+// The components of bitsim's src/bitsim/rigid_bodies. To draw it again after a change, from this directory:
+//     dot -Tsvg components_rigid_bodies.dot -o components_rigid_bodies.svg
+digraph rigid_bodies {
+    rankdir=TB;
+    nodesep=0.4; ranksep=0.6;
+    node [shape=box, style="rounded,filled", fillcolor="#85bbf0", fontname="Helvetica", fontsize=10, margin="0.15,0.08"];
+    edge [color="#707070", fontname="Helvetica", fontsize=9, fontcolor="#505050", arrowsize=0.7];
+
+    subgraph cluster_rigid_bodies {
+        label="rigid_bodies"; labeljust=l; style="dashed"; color="#438dd5"; fontname="Helvetica"; fontsize=11; fontcolor="#438dd5"; margin=14;
+
+        urdf [label="URDF model\n[Component]\n\nURDFModel, URDFReader,\nURDFWriter"];
+        links [label="Links and joints\n[Component]\n\nLink, Joint"];
+        robot [label="Differential drive robot\n[Component]\n\nCHRONO_DiffDriveRobot", style="rounded,filled,dashed"];
+        pose [label="Pose\n[Component]\n\nCHRONO_RobotPose", style="rounded,filled,dashed"];
+        contact [label="Contacts\n[Component]\n\nContactCounter", style="rounded,filled,dashed"];
+    }
+
+    x_geometry [label="geometry\n\nShapes, Origin", fillcolor="#999999", fontcolor="white"];
+    x_runtime [label="runtime\n\nDiffDriveInterfaceBase", fillcolor="#999999", fontcolor="white"];
+    x_devices [label="sensors, actuators\n\nThe devices that\nit carries", fillcolor="#999999", fontcolor="white"];
+    x_worlds [label="worlds\n\nCHRONO_World", fillcolor="#999999", fontcolor="white"];
+    urdf -> links [label="  is made of"];
+    links -> x_geometry [label="  have"];
+    robot -> pose [label="  gives its"];
+    robot -> x_runtime [label="  implements"];
+    robot -> x_devices [label="  carries"];
+    robot -> x_worlds [label="  is measured in"];
+}

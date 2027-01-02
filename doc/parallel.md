@@ -184,6 +184,26 @@ In lockstep every step is a round trip through the broker, so the broker's laten
 Mosquitto delays small messages by default (Nagle's algorithm); with `set_tcp_nodelay true` in its
 configuration a lockstep step costs about 130 microseconds instead of about 40 ms.
 
+\anchor bitsim_distributed_components
+### The components of a distributed simulation
+
+The directory `distributed` of `src/bitsim` has the namespace `bitsim::distributed`. The figure shows its components, and the main ways in which they use
+each other. It is the third level of \ref bitsim_architecture "the architecture of bitsim". What is dashed is optional: it needs MQTT or Chrono.
+
+\image html components_distributed.svg "The components of distributed" width=87%
+
+| Component | Meant for | In the code |
+| --------- | --------- | ----------- |
+| Synchronisation | keeping the participants of a simulation in step | \ref bitsim::distributed::Synchroniser "Synchroniser", \ref bitsim::distributed::SynchroniserConfig "SynchroniserConfig" |
+| Ghosts | showing the bodies of the others in a Chrono world | \ref bitsim::distributed::CHRONO_Ghosts "CHRONO_Ghosts" |
+| State messages | what a participant tells the others | \ref bitsim::distributed::StateMessage "StateMessage", \ref bitsim::distributed::BodyState "BodyState" |
+| Transport interface | sending messages to the others, whatever carries them | \ref bitsim::distributed::Transport "Transport" |
+| Transport registry | making the transport that a file names | \ref bitsim::distributed::MessageTransportRegistry "MessageTransportRegistry" |
+| Between threads | participants in one process | \ref bitsim::distributed::InProcessBus "InProcessBus" |
+| Between processes | participants on one computer | \ref bitsim::distributed::UnixSocketTransport "UnixSocketTransport" |
+| Between computers | participants on a network | \ref bitsim::distributed::MQTT_Transport "MQTT_Transport" |
+| Losses | adding delays and losses to another transport, for tests | \ref bitsim::distributed::LossyTransport "LossyTransport" |
+
 ### Which to use
 
 | You want | Use |
@@ -194,9 +214,31 @@ configuration a lockstep step costs about 130 microseconds instead of about 40 m
 | real robots alongside simulated ones | a distributed simulation in wall-clock mode |
 | robots that push each other, or a world that must be one physical system | one participant |
 
+## Co-simulation
+
+A co-simulation couples subsystems that each have a solver of their own, such as a robot and the trailer it tows. They meet at every macro step,
+to exchange forces and motions.
+
+\anchor bitsim_cosim_components
+### The components of a co-simulation
+
+The directory `cosim` of `src/bitsim` has the namespace `bitsim::cosim`. The figure shows its components, and the main ways in which they use
+each other. It is the third level of \ref bitsim_architecture "the architecture of bitsim". The same subsystems can be coupled in one process, or each in a process of its own.
+
+\image html components_cosim.svg "The components of cosim" width=67%
+
+| Component | Meant for | In the code |
+| --------- | --------- | ----------- |
+| In one process | stepping coupled subsystems together | \ref bitsim::cosim::CoSimulation "CoSimulation" |
+| Over processes | stepping one subsystem, coupled with those of other processes | \ref bitsim::cosim::CoSimParticipant "CoSimParticipant", \ref bitsim::cosim::CoSimParticipantConfig "CoSimParticipantConfig" |
+| Subsystem | a part of a system, with a solver of its own | \ref bitsim::cosim::CoSimSubsystem "CoSimSubsystem", \ref bitsim::cosim::OdeSubsystem "OdeSubsystem" |
+| Coupling | which output feeds which input, and how tightly | \ref bitsim::cosim::CouplingLayout "CouplingLayout", \ref bitsim::cosim::CouplingConfig "CouplingConfig", \ref bitsim::cosim::CouplingScheme "CouplingScheme" |
+
 ## The examples
 
 - \ref bitsim_examples_parallel "11. Parallel computing": \ref bitsim_example_thread_pool_basics,
   \ref bitsim_example_producer_consumer, \ref bitsim_example_parallel_monte_carlo
 - \ref bitsim_examples_distributed "12. Distributed simulation": \ref bitsim_example_distributed_robots,
   \ref bitsim_example_distributed_chrono_robots, \ref bitsim_example_hardware_in_the_loop_sync
+- \ref bitsim_examples_cosim "13. Co-simulation": \ref bitsim_example_two_mass_oscillator,
+  \ref bitsim_example_distributed_towing
